@@ -1,0 +1,10 @@
+project_id = "schoolos-project"
+
+[functions.create-school]
+verify_jwt = true
+
+[functions.invite-member]
+verify_jwt = true
+
+[functions.lookup-student-results]
+verify_jwt = false
