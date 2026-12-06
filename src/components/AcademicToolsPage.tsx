@@ -342,17 +342,18 @@ function AcademicReportsPage({ schoolId, demo, onNotice }: { schoolId: string; d
     const room = classes.find((item) => item.id === selectedClass);
     if (!term || !room) { onNotice('error', 'Select an academic term and class.'); return; }
     if (room.academic_session_id !== term.session_id) { onNotice('error', 'The selected class and term belong to different academic sessions.'); return; }
-    if (demo || !supabase) {
+    const client = supabase;
+    if (demo || !client) {
       setReport(buildDemoReport(term, room)); return;
     }
     setLoading(true); setReport(null);
     const [enrolmentResult, subjectResult, scoreResult, attendanceResult, publicationResult, bandsResult] = await Promise.all([
-      fetchAllRows((from, to) => supabase.from('student_enrollments').select('student_id,students(id,student_id,first_name,last_name,other_names)').eq('school_id', schoolId).eq('classroom_id', room.id).eq('academic_session_id', term.session_id).eq('status', 'active').order('id').range(from, to)),
-      fetchAllRows((from, to) => supabase.from('subject_enrollments').select('student_id,subject_id,subjects(name,code)').eq('school_id', schoolId).eq('classroom_id', room.id).eq('academic_session_id', term.session_id).eq('status', 'active').order('id').range(from, to)),
-      fetchAllRows((from, to) => supabase.from('student_scores').select('student_id,subject_id,score,assessment_components(code,max_score,weight_percent)').eq('school_id', schoolId).eq('term_id', term.id).order('id').range(from, to)),
-      fetchAllRows((from, to) => { let query = supabase.from('attendance_records').select('student_id,status,attendance_date').eq('school_id', schoolId).eq('classroom_id', room.id).eq('session_type', 'class'); if (term.start_date) query = query.gte('attendance_date', term.start_date); if (term.end_date) query = query.lte('attendance_date', term.end_date); return query.order('id').range(from, to); }),
-      supabase.from('result_publications').select('is_published,published_at').eq('school_id', schoolId).eq('term_id', term.id).eq('classroom_id', room.id).maybeSingle(),
-      supabase.from('grade_bands').select('label,min_score,max_score,remark,sort_order').eq('school_id', schoolId).order('sort_order'),
+      fetchAllRows((from, to) => client.from('student_enrollments').select('student_id,students(id,student_id,first_name,last_name,other_names)').eq('school_id', schoolId).eq('classroom_id', room.id).eq('academic_session_id', term.session_id).eq('status', 'active').order('id').range(from, to)),
+      fetchAllRows((from, to) => client.from('subject_enrollments').select('student_id,subject_id,subjects(name,code)').eq('school_id', schoolId).eq('classroom_id', room.id).eq('academic_session_id', term.session_id).eq('status', 'active').order('id').range(from, to)),
+      fetchAllRows((from, to) => client.from('student_scores').select('student_id,subject_id,score,assessment_components(code,max_score,weight_percent)').eq('school_id', schoolId).eq('term_id', term.id).order('id').range(from, to)),
+      fetchAllRows((from, to) => { let query = client.from('attendance_records').select('student_id,status,attendance_date').eq('school_id', schoolId).eq('classroom_id', room.id).eq('session_type', 'class'); if (term.start_date) query = query.gte('attendance_date', term.start_date); if (term.end_date) query = query.lte('attendance_date', term.end_date); return query.order('id').range(from, to); }),
+      client.from('result_publications').select('is_published,published_at').eq('school_id', schoolId).eq('term_id', term.id).eq('classroom_id', room.id).maybeSingle(),
+      client.from('grade_bands').select('label,min_score,max_score,remark,sort_order').eq('school_id', schoolId).order('sort_order'),
     ]);
     setLoading(false);
     const failure = enrolmentResult.error ?? subjectResult.error ?? scoreResult.error ?? attendanceResult.error ?? publicationResult.error ?? bandsResult.error;
@@ -445,7 +446,7 @@ function buildDemoReport(term: TermRow, room: ClassRow) {
   return { term: term.name, session: term.academic_sessions?.name ?? '2026 / 2027', classroom: room.name, section: 'Primary', level: 'Basic 4', students, subjects: [{ subject: 'English Language', enrolled: 3, complete: 3, average: 86.5 }, { subject: 'Mathematics', enrolled: 3, complete: 3, average: 82.0 }, { subject: 'Basic Science', enrolled: 2, complete: 2, average: 87.8 }], enrolled_students: 3, class_average: 85.4, attendance_rate: 95.9, published: true, gradeBands: [] };
 }
 
-async function fetchAllRows(makeRequest: (from: number, to: number) => Promise<any>) {
+async function fetchAllRows(makeRequest: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any }>) {
   const rows: any[] = [];
   const pageSize = 1000;
   for (let from = 0; ; from += pageSize) {

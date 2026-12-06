@@ -10,7 +10,7 @@ The platform is being developed in the following order. Features from later phas
 - Image categorisation, section association, preview, publish/unpublish and delete.
 - Cloudflare Pages routing and deployment configuration.
 
-## Release 1.2 — Academic operations hardening (current release)
+## Release 1.2 — Academic operations hardening (completed source package; deployment verification pending)
 
 - Independent class-subject offerings and per-student subject enrolment for optional/elective combinations.
 - Teacher assignment validation for teacher membership, session/class consistency, subject validity and unique class-teacher allocation.
@@ -23,12 +23,16 @@ The platform is being developed in the following order. Features from later phas
 
 **Release 1.2 verification gate:** apply the migration in a dedicated Supabase project, validate role/RLS behaviour with separate test accounts, test class transfers and optional-subject combinations, verify partial/invalid CSV imports, then test result publication and public/parent lookup. Do not put real student data into the system until these checks pass.
 
-## Release 1.3 — Section-specific portals
+## Release 1.3 — Section-specific portals (implemented in this source package; deployment verification pending)
 
-- Separate Nursery, Basic and Upper Basic portal experiences.
-- Section-aware dashboards, terminology and workflows.
-- Permissions and navigation scoped to configured academic sections.
-- Developmentally appropriate Nursery assessment views and age-appropriate student experiences.
+- Role-aware section portal entry points for School Central Admin, Director, Principal, Vice Principal, Teacher and Parent.
+- Section and grade-level dashboards loaded dynamically from each school's own configuration; no fixed section/class list is embedded in the application.
+- Teacher portal visibility is scoped to allocated class groups and database-enforced student access; parent views are restricted to actively linked children.
+- Section-aware workspace labels and shortcuts connect users to the existing attendance, student, subject, result and reporting workflows.
+- Early-years formative development observations with developmental domains, progress ratings, teacher drafts and authorised publication to linked parent accounts.
+- New `development_observations` table with RLS policies for class teachers, authorised school leaders and linked parents; parents can read published observations only.
+
+**Release 1.3 scope boundary:** This is the first section-portal layer, not a complete age-specific LMS. Nursery observations are implemented; specialist nursery curriculum planning, multimedia learning activities, student self-service accounts, dedicated Basic/Upper Basic subject dashboards, and section-specific timetable/homework modules remain future enhancements in Release 2 or later. Apply the Release 1.3 migration and test all role boundaries before using real learner records.
 
 ## Release 2 — Whole-school management
 

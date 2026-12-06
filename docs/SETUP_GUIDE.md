@@ -1,6 +1,6 @@
-# SchoolOS Release 1.2 — Installation, Academic Operations and Cloudflare Hosting Guide
+# SchoolOS Release 1.3 — Installation, Section Portals and Cloudflare Hosting Guide
 
-This guide installs the SchoolOS frontend, connects Supabase, enables platform identity, school media management and Release 1.2 academic operations, and publishes the app on a free Cloudflare Pages `*.pages.dev` address.
+This guide installs the SchoolOS frontend, connects Supabase, enables platform identity, school media management, Release 1.2 academic operations and Release 1.3 section portals, and publishes the app on a free Cloudflare Pages `*.pages.dev` address.
 
 > **Important:** This is a starter release. Complete the installation with test accounts and fictional student records first. The source has not been independently security-certified, and the database migration / Edge Functions must be exercised in your own Supabase project before real school data is entered.
 
@@ -75,10 +75,13 @@ Run these files in the SQL Editor, one at a time, and in this exact order:
 1. `supabase/migrations/20261205_initial_schema.sql`
 2. `supabase/migrations/20261206_release_1_1_branding_media.sql`
 3. `supabase/migrations/20261206_release_1_2_academic_hardening.sql`
+4. `supabase/migrations/20261206_release_1_3_section_portals.sql`
 
-Wait for each query to finish successfully before running the next. If either migration reports an error, stop and resolve it rather than manually recreating only some tables or policies.
+Wait for each query to finish successfully before running the next. If any migration reports an error, stop and resolve it rather than manually recreating only some tables or policies. The Release 1.3 migration creates the early-years development observation store and its database access policies.
 
-The second migration adds the `platform_settings` record, school media metadata, public institutional image buckets and storage policies. The third migration adds the authoritative class-subject and student-subject enrolment tables, validation triggers, updated result publication checks, import RPC and RLS policies. Apply all migrations in order; do not skip the third migration when enabling Release 1.2.
+The second migration adds platform settings and the school media library. The third migration adds class-subject offerings, student-subject enrolments, academic validation and Release 1.2 RLS rules. The fourth migration adds the early-years development observation table and role-aware read/write policies. Apply all four migrations in order; do not skip the third or fourth migration when enabling Releases 1.2 and 1.3.
+
+**Release 1.3 section-portal check:** After applying the fourth migration, sign in with separate School Central Admin, class-teacher, subject-teacher and parent test accounts. Confirm that teachers see only assigned class groups, parents see only linked children, and parents cannot read draft development observations. In a Nursery/early-years class, record a draft observation as the class teacher, publish it as an authorised school leader, and verify that only the linked parent can then read it. The observation feature is intentionally limited to early-years section names recognised by the migration (Nursery, Pre-Nursery, Early Years, Early Childhood, Kindergarten or Reception).
 
 ### 4.3 Set frontend environment variables
 
@@ -227,7 +230,7 @@ Create the Pages project in the Cloudflare dashboard first, or use the exact pro
 ```bash
 git init
 git add .
-git commit -m "SchoolOS Release 1.2"
+git commit -m "SchoolOS Release 1.3"
 git branch -M main
 git remote add origin https://github.com/YOUR-GITHUB-USERNAME/schoolos-platform.git
 git push -u origin main
@@ -426,7 +429,7 @@ Also review the included `docs/PRODUCTION_CHECKLIST.md` before launching.
 | School image upload is denied | Confirm the Release 1.1 migration ran, the user has `school_admin` role for that school and the storage path starts with the exact school UUID. |
 | Section list is empty | Create and activate school sections first, then refresh the media page. |
 | Image does not show publicly | Check `is_published`, `school_public_sites.published`, logo/hero URL update, bucket URL and browser network tab. |
-| Subject enrolment or score screens report a missing table/function | Confirm the Release 1.2 migration ran successfully after the initial and branding/media migrations. |
+| Subject enrolment or score screens report a missing table/function | Confirm the Release 1.2 and Release 1.3 migrations ran successfully after the initial and branding/media migrations. |
 | A subject score grid is empty | Confirm the student is actively enrolled in the selected class and subject, that the teacher has an active assignment, and that the class/session/term are aligned. |
 | Result publication is rejected | Review missing subject enrolments, CA1/CA2/EXAM records and the active assessment weights for the class level and term. |
 
@@ -451,6 +454,7 @@ supabase/
     20261205_initial_schema.sql
     20261206_release_1_1_branding_media.sql
     20261206_release_1_2_academic_hardening.sql
+    20261206_release_1_3_section_portals.sql
   functions/
 public/
   _redirects

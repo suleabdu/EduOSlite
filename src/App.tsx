@@ -16,6 +16,7 @@ import { demoClasses, demoComponents, demoLevels, demoRole as initialDemoRole, d
 import type { AppRole, AssessmentComponent, Classroom, GradeLevel, ResultLookup, RoleMembership, School as SchoolType, Section, Student, Subject, TeacherAssignment } from './lib/types';
 import { ROLE_LABELS } from './lib/types';
 import { AcademicToolsPage } from './components/AcademicToolsPage';
+import { SectionPortalsPage } from './components/SectionPortalsPage';
 import './styles.css';
 
 type Notice = { kind: 'success' | 'error' | 'info'; text: string };
@@ -46,6 +47,7 @@ const NAV: Record<AppRole, NavItem[]> = {
   ],
   school_admin: [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: 'section-portals', label: 'Section portals', icon: Building2 },
     { id: 'structure', label: 'Academic structure', icon: Layers3 },
     { id: 'staff', label: 'Staff & roles', icon: Users },
     { id: 'assignments', label: 'Class & subjects', icon: BookOpen },
@@ -60,6 +62,7 @@ const NAV: Record<AppRole, NavItem[]> = {
   ],
   director: [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: 'section-portals', label: 'Section oversight', icon: Building2 },
     { id: 'performance', label: 'Academic performance', icon: ChartNoAxesCombined },
     { id: 'staff', label: 'Staff directory', icon: Users },
     { id: 'classes', label: 'Classes & students', icon: GraduationCap },
@@ -67,6 +70,7 @@ const NAV: Record<AppRole, NavItem[]> = {
   ],
   principal: [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: 'section-portals', label: 'Section oversight', icon: Building2 },
     { id: 'performance', label: 'Academic performance', icon: ChartNoAxesCombined },
     { id: 'staff', label: 'Staff directory', icon: Users },
     { id: 'classes', label: 'Classes & students', icon: GraduationCap },
@@ -75,6 +79,7 @@ const NAV: Record<AppRole, NavItem[]> = {
   ],
   vice_principal: [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: 'section-portals', label: 'Section portals', icon: Building2 },
     { id: 'assignments', label: 'Teacher assignments', icon: BookOpen },
     { id: 'classes', label: 'Classes & students', icon: GraduationCap },
     { id: 'staff', label: 'Teachers', icon: Users },
@@ -82,6 +87,7 @@ const NAV: Record<AppRole, NavItem[]> = {
   ],
   teacher: [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: 'section-portals', label: 'My section portals', icon: Building2 },
     { id: 'my-classes', label: 'My classes', icon: GraduationCap },
     { id: 'my-subjects', label: 'My subjects', icon: BookOpen },
     { id: 'results', label: 'Results', icon: ClipboardCheck },
@@ -90,6 +96,7 @@ const NAV: Record<AppRole, NavItem[]> = {
   ],
   parent: [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: 'section-portals', label: 'My children’s sections', icon: Building2 },
     { id: 'children', label: 'My children', icon: Users },
     { id: 'parent-results', label: 'Results & reports', icon: FileText },
   ],
@@ -166,8 +173,8 @@ function App() {
     try {
       const [p, m, pa] = await Promise.all([getProfile(id), loadMemberships(id), isPlatformAdmin(id)]);
       setProfile(p);
-      setMemberships(m as RoleMembership[]);
-      setMembership(m[0] as RoleMembership | undefined ?? null);
+      setMemberships(m);
+      setMembership(m[0] ?? null);
       setPlatformAdmin(pa);
       if (pa && !m.length) setActiveNav('overview');
       navigatePage(inviteMode ? 'set-password' : 'workspace');
@@ -271,12 +278,13 @@ function App() {
         </header>
         {demo && <div className="demo-banner"><AlertCircle size={15} /> Preview environment: changes here are illustrative and will not be stored. Connect Supabase to enable real accounts and records.</div>}
         <div className="page-content">
+          {currentPage === 'section-portals' && role !== 'platform_admin' && schoolId && <SectionPortalsPage schoolId={schoolId} userId={userId} role={role} demo={demo} onNotice={showNotice} onNavigate={(next) => { setActiveNav(next); const nextPath = `/app/${next}`; if (window.location.pathname !== nextPath) window.history.pushState({}, '', nextPath); }} />}
           {role === 'platform_admin' && <PlatformAdminPage page={currentPage} demo={demo} onNotice={showNotice} />}
-          {role === 'school_admin' && <SchoolAdminPage page={currentPage} schoolId={schoolId!} userId={userId} demo={demo} onNotice={showNotice} />}
-          {isDirectorRole && <LeadershipPage page={currentPage} role={role} schoolId={schoolId!} demo={demo} onNotice={showNotice} onNavigate={setActiveNav} />}
-          {role === 'vice_principal' && <VicePrincipalPage page={currentPage} schoolId={schoolId!} demo={demo} onNotice={showNotice} />}
-          {role === 'teacher' && <TeacherPage page={currentPage} schoolId={schoolId!} userId={userId} demo={demo} onNotice={showNotice} onNavigate={setActiveNav} />}
-          {role === 'parent' && <ParentPage page={currentPage} schoolId={schoolId!} demo={demo} onNotice={showNotice} onNavigate={setActiveNav} />}
+          {role === 'school_admin' && currentPage !== 'section-portals' && <SchoolAdminPage page={currentPage} schoolId={schoolId!} userId={userId} demo={demo} onNotice={showNotice} />}
+          {isDirectorRole && currentPage !== 'section-portals' && <LeadershipPage page={currentPage} role={role} schoolId={schoolId!} demo={demo} onNotice={showNotice} onNavigate={setActiveNav} />}
+          {role === 'vice_principal' && currentPage !== 'section-portals' && <VicePrincipalPage page={currentPage} schoolId={schoolId!} demo={demo} onNotice={showNotice} />}
+          {role === 'teacher' && currentPage !== 'section-portals' && <TeacherPage page={currentPage} schoolId={schoolId!} userId={userId} demo={demo} onNotice={showNotice} onNavigate={setActiveNav} />}
+          {role === 'parent' && currentPage !== 'section-portals' && <ParentPage page={currentPage} schoolId={schoolId!} demo={demo} onNotice={showNotice} onNavigate={setActiveNav} />}
         </div>
         <footer className="app-footer"><span>© {new Date().getFullYear()} {platformConfig.platform_name || 'SchoolOS'}</span><span>{platformConfig.footer_text || 'Secure school operations · Mobile-first learning'}</span></footer>
       </main>
@@ -694,14 +702,15 @@ function SchoolAdminPage({ page, schoolId, userId, demo, onNotice }: { page: str
   }, [demo, schoolId, onNotice]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    if (demo || !supabase || !assessmentTerm || !assessmentLevel) return;
+    const client = supabase;
+    if (demo || !client || !assessmentTerm || !assessmentLevel) return;
     let cancelled = false;
     const loadScheme = async () => {
-      const { data: scheme } = await supabase.from('assessment_schemes').select('id')
+      const { data: scheme } = await client.from('assessment_schemes').select('id')
         .eq('school_id', schoolId).eq('term_id', assessmentTerm).eq('grade_level_id', assessmentLevel).maybeSingle();
       if (cancelled) return;
       if (!scheme) { setCaps({ CA1: 10, CA2: 10, EXAM: 80 }); setMaxScores({ CA1: 10, CA2: 10, EXAM: 80 }); return; }
-      const { data: rows } = await supabase.from('assessment_components').select('code,max_score,weight_percent')
+      const { data: rows } = await client.from('assessment_components').select('code,max_score,weight_percent')
         .eq('school_id', schoolId).eq('scheme_id', scheme.id);
       if (cancelled || !rows?.length) return;
       const nextCaps = { CA1: 10, CA2: 10, EXAM: 80 };
@@ -713,7 +722,7 @@ function SchoolAdminPage({ page, schoolId, userId, demo, onNotice }: { page: str
     return () => { cancelled = true; };
   }, [assessmentTerm, assessmentLevel, demo, schoolId]);
 
-  const save = async (operation: () => Promise<{ error: any }>, done: string) => {
+  const save = async (operation: () => PromiseLike<{ error: any }>, done: string) => {
     if (demo) { onNotice('info', 'Demo preview: connect the database to save permanent records.'); return; }
     setSaving(true); const { error } = await operation(); setSaving(false);
     if (error) onNotice('error', error.message); else { onNotice('success', done); void load(); }

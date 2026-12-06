@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
+import type { RoleMembership } from './types';
 
-export async function loadMemberships(userId: string) {
+export async function loadMemberships(userId: string): Promise<RoleMembership[]> {
   if (!supabase) return [];
   const { data, error } = await supabase
     .from('school_memberships')
@@ -8,7 +9,31 @@ export async function loadMemberships(userId: string) {
     .eq('user_id', userId)
     .eq('status', 'active');
   if (error) throw error;
-  return data ?? [];
+
+  // Depending on the relationship metadata returned by PostgREST, a joined
+  // relation may be represented as an object or a one-element array. The app
+  // deliberately exposes one normalized school object to its consumers.
+  return (data ?? []).map((row: any): RoleMembership => {
+    const joinedSchool = Array.isArray(row.schools)
+      ? row.schools[0] ?? null
+      : row.schools ?? null;
+
+    return {
+      id: String(row.id),
+      school_id: String(row.school_id),
+      user_id: String(row.user_id),
+      role: row.role as RoleMembership['role'],
+      status: row.status as RoleMembership['status'],
+      schools: joinedSchool
+        ? {
+            id: String(joinedSchool.id),
+            name: String(joinedSchool.name),
+            slug: String(joinedSchool.slug),
+            status: String(joinedSchool.status),
+          }
+        : null,
+    };
+  });
 }
 
 export async function isPlatformAdmin(userId: string) {

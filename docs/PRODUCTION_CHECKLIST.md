@@ -5,7 +5,7 @@ This checklist is required before using SchoolOS with real student information.
 ## Infrastructure and deployment
 
 - [ ] Create a dedicated Supabase project for this SchoolOS installation.
-- [ ] Apply `20261205_initial_schema.sql`, `20261206_release_1_1_branding_media.sql` and `20261206_release_1_2_academic_hardening.sql` in that order to an empty project; verify tables, functions, indexes, grants, triggers and RLS policies.
+- [ ] Apply `20261205_initial_schema.sql`, `20261206_release_1_1_branding_media.sql`, `20261206_release_1_2_academic_hardening.sql` and `20261206_release_1_3_section_portals.sql` in that order to an empty project; verify tables, functions, indexes, grants, triggers and RLS policies.
 - [ ] Bootstrap at least two trusted Platform Super Admins through controlled owner access; protect accounts with MFA.
 - [ ] Deploy `create-school`, `invite-member` and `lookup-student-results` Edge Functions.
 - [ ] Set `APP_ALLOWED_ORIGINS` to the exact production origins and set `APP_INVITE_REDIRECT_URL`.
@@ -26,6 +26,10 @@ This checklist is required before using SchoolOS with real student information.
 - [ ] Verify only the assigned class teacher or authorised school leaders can edit class attendance; subject attendance is limited to the assigned subject teacher or authorised leaders.
 - [ ] Verify teacher registration requests remain pending until a permitted reviewer approves them.
 - [ ] Verify parents can only access linked children and published reports.
+- [ ] Verify section portals show only assigned class groups for teachers and only linked children for parents.
+- [ ] Verify early-years observation writes are restricted to Nursery/Pre-Nursery/Early Years/Kindergarten/Reception classes.
+- [ ] Verify class teachers can create draft observations, authorised school academic leaders can publish them, and linked parents can read them only after publication.
+- [ ] Verify an unrelated parent, a subject-only teacher and a user from another school cannot read or modify those observations.
 - [ ] Verify anonymous users can only read a published school microsite and use the constrained result-lookup function.
 
 ## Academic correctness
@@ -75,7 +79,7 @@ This checklist is required before using SchoolOS with real student information.
 ## Known gaps in this starter
 
 - Full end-to-end and load testing have not yet been run.
-- The Release 1.2 migration has not yet been executed against a live Supabase database; run all three migrations in order in a dedicated test project first.
+- The Release 1.2 and Release 1.3 migrations have not yet been executed against a live Supabase database; run all four migrations in order in a dedicated test project first.
 - Full private document/image upload workflows, advanced admissions workflow, finance/fees, timetable, SMS/WhatsApp notifications, offline PWA support and advanced exports are not part of this first release.
 - Release 1.1 includes a managed public school media library. Private document upload/storage and student image consent-management workflows remain future work.
 - Legal and school-policy review is required before real child/student data is loaded.

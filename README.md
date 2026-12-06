@@ -1,6 +1,6 @@
 # SchoolOS — Multi-school Management & Learning Platform
 
-**Current package: Release 1.2 — Academic Operations Hardening.**
+**Current package: Release 1.3 — Section-specific Portals.**
 
 A mobile-first, multi-tenant school management system starter. One platform can host multiple schools. Each school configures its own academic sections, levels, class groups, subjects, sessions, terms, teachers, parents and students. Academic structures are database records, not constants in the application code.
 
@@ -9,6 +9,7 @@ A mobile-first, multi-tenant school management system starter. One platform can 
 ## What's included
 
 - **Release 1.2 academic operations:** class subject offerings, per-student subject enrolments for optional combinations, teacher assignment validation, subject-specific score and attendance controls, controlled bulk imports and academic reporting.
+- **Release 1.3 section portals:** role-aware section dashboards for school leaders, teachers and parents; dynamically loaded school sections/levels; teacher and parent data scoping; and early-years development observations with controlled parent publication.
 - **Result governance:** result publication checks CA1, CA2 and EXAM completeness for each student's actual subject list, with active assessment weights totalling exactly 100%.
 - **Bulk tools:** CSV student import with a validation preview (up to 500 rows per batch), teacher score-sheet CSV import, downloadable templates and CSV academic report export.
 
@@ -22,6 +23,7 @@ A mobile-first, multi-tenant school management system starter. One platform can 
 - Teacher workspace for assigned classes and subjects, student roster, class attendance, subject attendance, student registration requests, teaching resources/notes, CA1, CA2 and examination scores.
 - Score caps and assessment weights enforced in the database. Assessment components can be configured by term and grade level; publication requires the scheme to total 100%.
 - Parent workspace for linked children and published term reports, with print support.
+- Release 1.3 section portal workspaces for school leaders, teachers and parents, including section-specific summaries and shortcuts. Nursery/early-years sections include a formative development observation log with draft and controlled parent publication.
 - Public result lookup using Student ID + PIN + class. PINs are stored as hashes; a public Edge Function hashes the forwarded client address and the database applies a per-student/client failed-attempt limit.
 - School-by-school row-level security (RLS), invitation/password setup, password recovery and audit records.
 - Mobile-first responsive layout and print-specific report styling.
@@ -55,9 +57,10 @@ Create a new Supabase project for this installation. Use a dedicated project for
 2. Run `supabase/migrations/20261205_initial_schema.sql`.
 3. Run `supabase/migrations/20261206_release_1_1_branding_media.sql` after the initial migration.
 4. Run `supabase/migrations/20261206_release_1_2_academic_hardening.sql` after the branding/media migration.
-5. Confirm that all three migrations complete successfully and the tables/functions/policies appear in the database.
-6. In Project Settings → API, copy the project URL and the **publishable/anon client key**.
-7. Copy `.env.example` to `.env` and set:
+5. Run `supabase/migrations/20261206_release_1_3_section_portals.sql` after the academic hardening migration.
+6. Confirm that all four migrations complete successfully and the tables/functions/policies appear in the database.
+7. In Project Settings → API, copy the project URL and the **publishable/anon client key**.
+8. Copy `.env.example` to `.env` and set:
 
 ```dotenv
 VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
@@ -166,11 +169,14 @@ src/
   lib/demo.ts             Sample preview-only data
   lib/supabase.ts         Supabase client configuration
   lib/types.ts            Shared TypeScript models
+  vite-env.d.ts           Vite environment variable declarations
 supabase/
   migrations/             PostgreSQL schema, routines and RLS policies
     20261206_release_1_2_academic_hardening.sql
+    20261206_release_1_3_section_portals.sql
   functions/              Server-side school registration, invitations and result lookup
   config.toml             Local Supabase function settings
+RELEASE-1.3-NOTES.md       Release 1.3 feature and migration notes
 docs/
   SETUP_GUIDE.md          Complete local, Supabase and Cloudflare Pages guide
   PRODUCTION_CHECKLIST.md Pre-launch security/operations checklist
@@ -180,4 +186,8 @@ docs/
 
 ## Validation note
 
-The TypeScript/TSX syntax-transpilation check passed for this source snapshot. A full dependency installation and production Vite build did not complete in the build environment, so a successful production build is not claimed. The Release 1.2 SQL migration has not been executed against a Supabase database. Apply the migrations in a dedicated test project and complete the role/security acceptance checklist before production use; do not enter real student data until those checks pass.
+A full dependency installation and production Vite build did not complete in the build environment because npm installation timed out, so a successful production build is not claimed. The Release 1.2 and 1.3 SQL migrations have not been executed against a Supabase database. Apply all four migrations in a dedicated test project and complete the role/security acceptance checklist before production use; do not enter real student data until those checks pass.
+
+## Release 1.3.1 TypeScript patch
+
+Release 1.3.1 corrects TypeScript issues involving Supabase relationship normalization, PostgREST thenable query types, nullable client narrowing and Vite environment declarations. No new database migration is required. See `RELEASE-1.3.1-TYPESCRIPT-FIXES.md`.
