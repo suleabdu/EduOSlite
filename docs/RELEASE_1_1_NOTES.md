@@ -25,3 +25,18 @@ Apply `20261206_release_1_1_branding_media.sql` after `20261205_initial_schema.s
 ## Validation
 
 The TypeScript/TSX source was syntax-parsed. A complete npm dependency install and production build did not complete in the packaging environment, and the new SQL migration has not been applied to a live Supabase project. See `SETUP_GUIDE.md` and `PRODUCTION_CHECKLIST.md` before launch.
+
+
+## Cloudflare compatibility correction
+
+- Removed the Vercel-specific `vercel.json` and `.vercel` ignore entry.
+- Added root `wrangler.toml` with `pages_build_output_dir = "./dist"`.
+- Added Wrangler CLI as a development dependency and `npm run pages:deploy`.
+- Clarified that the project must be deployed as Cloudflare Pages (static Vite app), not as a Worker requiring a Worker entry-point script.
+- School profile no longer asks for logo or homepage image URLs; those assets are managed through Website & Media. Existing database columns remain for compatibility with the media manager.
+- School public URLs remain path-based (`/s/{school-slug}`) on the shared Pages project. Wildcard tenant subdomains require a separately owned domain and hostname routing layer.
+
+
+## Release 1.1.1 — Cloudflare deployment and profile cleanup
+
+This patch keeps the SchoolOS product direction and branding unchanged. It corrects Cloudflare Pages project detection/configuration, removes the Vercel deployment file, and removes image URL fields from School Profile because the Website & Media library owns those assets. No database migration is required for this patch.

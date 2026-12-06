@@ -1,12 +1,16 @@
 # SchoolOS — Multi-school Management & Learning Platform
 
-**Current package: Release 1.1 — Platform Control Centre, Branding & Media.**
+**Current package: Release 1.2 — Academic Operations Hardening.**
 
 A mobile-first, multi-tenant school management system starter. One platform can host multiple schools. Each school configures its own academic sections, levels, class groups, subjects, sessions, terms, teachers, parents and students. Academic structures are database records, not constants in the application code.
 
 > **Release status:** This is a runnable first-release codebase and interactive demo. The demo lets you inspect the dashboards and workflows without a backend. Live accounts, persisted school records, invitations, role enforcement and published results require a Supabase project and the deployment steps below. The database migration and Edge Functions have not yet been run against a live project or independently penetration-tested.
 
 ## What's included
+
+- **Release 1.2 academic operations:** class subject offerings, per-student subject enrolments for optional combinations, teacher assignment validation, subject-specific score and attendance controls, controlled bulk imports and academic reporting.
+- **Result governance:** result publication checks CA1, CA2 and EXAM completeness for each student's actual subject list, with active assessment weights totalling exactly 100%.
+- **Bulk tools:** CSV student import with a validation preview (up to 500 rows per batch), teacher score-sheet CSV import, downloadable templates and CSV academic report export.
 
 - Public SchoolOS platform homepage at `/`, general sign-in at `/login`, Platform Super Admin sign-in at `/platform/login`, result lookup at `/results`, demo at `/demo`, and school microsites at `/s/<school-slug>`.
 - Platform settings for name, tagline, logo, favicon URL, theme colours, homepage copy, announcements, support details, footer and maintenance notice.
@@ -50,9 +54,10 @@ Create a new Supabase project for this installation. Use a dedicated project for
 1. Open the project's SQL Editor.
 2. Run `supabase/migrations/20261205_initial_schema.sql`.
 3. Run `supabase/migrations/20261206_release_1_1_branding_media.sql` after the initial migration.
-4. Confirm that both migrations complete successfully and the tables/functions/policies appear in the database.
-5. In Project Settings → API, copy the project URL and the **publishable/anon client key**.
-6. Copy `.env.example` to `.env` and set:
+4. Run `supabase/migrations/20261206_release_1_2_academic_hardening.sql` after the branding/media migration.
+5. Confirm that all three migrations complete successfully and the tables/functions/policies appear in the database.
+6. In Project Settings → API, copy the project URL and the **publishable/anon client key**.
+7. Copy `.env.example` to `.env` and set:
 
 ```dotenv
 VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
@@ -139,7 +144,7 @@ npm run preview
 
 The production bundle is written to `dist/`. Deploy that folder to a static host that permits the intended school/commercial use, and configure SPA fallback/rewrite so routes such as `/s/<slug>` return `index.html`.
 
-Cloudflare Pages is the selected zero-cost starter host for this release and assigns a `*.pages.dev` project subdomain; see `docs/SETUP_GUIDE.md` for GitHub integration, build variables and Supabase redirect configuration. Vercel, Cloudflare Pages, Netlify and similar providers can host a Vite frontend; compare their current plan terms, data-processing terms, regional availability, limits and commercial-use conditions before choosing one. A free development tier is not a promise that a live school service will remain free or meet production availability obligations.
+Cloudflare Pages is the selected zero-cost starter host for this release and assigns a `*.pages.dev` project subdomain; see `docs/SETUP_GUIDE.md` for GitHub integration, build variables and Supabase redirect configuration. This repository is configured for Cloudflare Pages. It includes `wrangler.toml`, Wrangler CLI tooling, Pages SPA redirects and a `pages:deploy` script. Do not import it as a Vercel project; there is no Vercel configuration. A free development tier is not a promise that a live school service will remain free or meet production availability obligations.
 
 ## 6. Important security and operational notes
 
@@ -163,6 +168,7 @@ src/
   lib/types.ts            Shared TypeScript models
 supabase/
   migrations/             PostgreSQL schema, routines and RLS policies
+    20261206_release_1_2_academic_hardening.sql
   functions/              Server-side school registration, invitations and result lookup
   config.toml             Local Supabase function settings
 docs/
@@ -174,4 +180,4 @@ docs/
 
 ## Validation note
 
-The project was reviewed for source structure and TypeScript/TSX syntax. A complete dependency installation and production build were not completed in this environment, and the SQL migration/Edge Functions have not been executed against a live Supabase project. Follow the setup and test checklist before production use.
+The TypeScript/TSX syntax-transpilation check passed for this source snapshot. A full dependency installation and production Vite build did not complete in the build environment, so a successful production build is not claimed. The Release 1.2 SQL migration has not been executed against a Supabase database. Apply the migrations in a dedicated test project and complete the role/security acceptance checklist before production use; do not enter real student data until those checks pass.

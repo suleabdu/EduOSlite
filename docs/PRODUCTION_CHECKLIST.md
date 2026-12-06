@@ -5,7 +5,7 @@ This checklist is required before using SchoolOS with real student information.
 ## Infrastructure and deployment
 
 - [ ] Create a dedicated Supabase project for this SchoolOS installation.
-- [ ] Apply `20261205_initial_schema.sql` and then `20261206_release_1_1_branding_media.sql` to an empty project; verify tables, functions, indexes, grants and RLS policies.
+- [ ] Apply `20261205_initial_schema.sql`, `20261206_release_1_1_branding_media.sql` and `20261206_release_1_2_academic_hardening.sql` in that order to an empty project; verify tables, functions, indexes, grants, triggers and RLS policies.
 - [ ] Bootstrap at least two trusted Platform Super Admins through controlled owner access; protect accounts with MFA.
 - [ ] Deploy `create-school`, `invite-member` and `lookup-student-results` Edge Functions.
 - [ ] Set `APP_ALLOWED_ORIGINS` to the exact production origins and set `APP_INVITE_REDIRECT_URL`.
@@ -31,10 +31,18 @@ This checklist is required before using SchoolOS with real student information.
 ## Academic correctness
 
 - [ ] Configure real school sections, levels, classes, sessions, terms, subjects and teacher allocations.
+- [ ] Confirm a teacher without an active teacher membership cannot be assigned, class/session mismatches are rejected, subject allocations reference active school subjects, and one classroom/session cannot have two different class teachers.
+- [ ] Confirm class-teacher and subject-teacher responsibilities remain separate; one teacher may hold both types of assignment across different classes/subjects.
+- [ ] Confirm existing assignments are backfilled as compulsory class subject offerings, new compulsory offerings auto-enrol active students, and optional offerings only enrol selected learners.
+- [ ] Transfer a test student within and across academic sessions; confirm old subject enrolments clear and compulsory subjects are applied for the destination class.
 - [ ] Test setting a new active session and active term, including the transition to a new session.
 - [ ] Test CA1, CA2 and exam component maximum scores and percentage weights.
 - [ ] Confirm an over-cap score is rejected by the database even if a browser request is manipulated.
-- [ ] Confirm result publication is rejected unless assessment weights total exactly 100% and the required class/subject records are complete.
+- [ ] Confirm subject teachers can only load, enter and save scores/subject attendance for the actual active subject roster; confirm class attendance is limited to the class teacher and authorised academic leaders.
+- [ ] Test student CSV import preview, duplicate admission checks, invalid date/gender rejection, row-level statuses and up to 500-row commit behaviour.
+- [ ] Test the teacher subject score template/import: wrong student IDs and out-of-cap values must not enter the score grid; imported values must still be reviewed and saved manually.
+- [ ] Test academic reports against manually calculated sample records, including elective subject counts, incomplete results, attendance and CSV export.
+- [ ] Confirm result publication is rejected unless assessment weights total exactly 100% and every active student-subject enrolment has CA1, CA2 and EXAM records.
 - [ ] Test attendance on mobile, including absent, present, late and any school-specific policy.
 - [ ] Test result calculations, grade bands, remarks, print layout and parent portal visibility against manually calculated sample results.
 - [ ] Test result PIN creation, reset, incorrect PIN attempt throttling and old-term published result lookup. Verify the edge gateway forwarding header used for client-address hashing and add WAF/rate limiting.
@@ -67,7 +75,7 @@ This checklist is required before using SchoolOS with real student information.
 ## Known gaps in this starter
 
 - Full end-to-end and load testing have not yet been run.
-- The migration has not yet been executed against a live Supabase database.
+- The Release 1.2 migration has not yet been executed against a live Supabase database; run all three migrations in order in a dedicated test project first.
 - Full private document/image upload workflows, advanced admissions workflow, finance/fees, timetable, SMS/WhatsApp notifications, offline PWA support and advanced exports are not part of this first release.
 - Release 1.1 includes a managed public school media library. Private document upload/storage and student image consent-management workflows remain future work.
 - Legal and school-policy review is required before real child/student data is loaded.

@@ -1,10 +1,10 @@
-# SchoolOS Release 1.1 — Installation, Branding and Free Hosting Guide
+# SchoolOS Release 1.2 — Installation, Academic Operations and Cloudflare Hosting Guide
 
-This guide installs the SchoolOS frontend, connects Supabase, enables the Release 1.1 platform settings and school media manager, and publishes the app on a free Cloudflare Pages `*.pages.dev` address.
+This guide installs the SchoolOS frontend, connects Supabase, enables platform identity, school media management and Release 1.2 academic operations, and publishes the app on a free Cloudflare Pages `*.pages.dev` address.
 
 > **Important:** This is a starter release. Complete the installation with test accounts and fictional student records first. The source has not been independently security-certified, and the database migration / Edge Functions must be exercised in your own Supabase project before real school data is entered.
 
-## 1. What is included in Release 1.1
+## 1. What is included in Releases 1.1 and 1.2
 
 - Public platform homepage at `/`.
 - General staff/parent sign-in at `/login`.
@@ -18,6 +18,12 @@ This guide installs the SchoolOS frontend, connects Supabase, enables the Releas
 - Optional academic-section association for section images. Section options are loaded from that school's database; the list is not hardcoded.
 - Upload, preview, publish/unpublish and delete for institutional images.
 - Cloudflare Pages deployment files and SPA routing support.
+- Class subject offerings and per-student subject enrolments, including optional/elective combinations.
+- Teacher assignment validation: class/session consistency, active teacher membership, valid subject allocation and one class teacher per classroom/session.
+- Subject-roster-aware score entry and subject attendance; class attendance remains a separate class-teacher register.
+- Result publication validation for every active student-subject combination, including CA1, CA2 and EXAM, with assessment weights totalling 100%.
+- CSV student import with preview and row validation (maximum 500 students per batch), plus a teacher score CSV template/import workflow.
+- Academic reports with student averages/ranking, subject coverage, attendance, publication state and CSV export.
 
 ## 2. Prerequisites
 
@@ -34,7 +40,7 @@ The public frontend can be served on Cloudflare Pages using the free `project-na
 
 ## 3. Extract the project and run it locally
 
-1. Download `SchoolOS-Release-1.1.zip` and extract it.
+1. Download `SchoolOS-Cloudflare-Release-1.2.zip` and extract it.
 2. Open the extracted `school-os` folder in Visual Studio Code.
 3. Open a terminal in that folder.
 4. Install the dependencies and start Vite:
@@ -68,10 +74,11 @@ Run these files in the SQL Editor, one at a time, and in this exact order:
 
 1. `supabase/migrations/20261205_initial_schema.sql`
 2. `supabase/migrations/20261206_release_1_1_branding_media.sql`
+3. `supabase/migrations/20261206_release_1_2_academic_hardening.sql`
 
 Wait for each query to finish successfully before running the next. If either migration reports an error, stop and resolve it rather than manually recreating only some tables or policies.
 
-The second migration adds the `platform_settings` record, school media metadata, public institutional image buckets and storage policies. It is designed as an incremental update to the initial database schema.
+The second migration adds the `platform_settings` record, school media metadata, public institutional image buckets and storage policies. The third migration adds the authoritative class-subject and student-subject enrolment tables, validation triggers, updated result publication checks, import RPC and RLS policies. Apply all migrations in order; do not skip the third migration when enabling Release 1.2.
 
 ### 4.3 Set frontend environment variables
 
@@ -110,7 +117,23 @@ values ('YOUR_AUTH_USER_UUID');
 
 Protect this account with a unique password and MFA wherever available. Do not share the platform administrator credentials with school personnel.
 
-## 5. Deploy the Supabase Edge Functions
+## 5. Academic operations after migration
+
+After all three migrations succeed, sign in as the School Central Admin or Principal and complete this sequence for each active academic session:
+
+1. Confirm the school has current sessions, terms, sections, grade levels, classes and active subjects.
+2. Open **Class & subjects** and allocate each teacher. Assign one class teacher to each class, then create separate subject-teacher assignments. The class-teacher assignment does not replace subject assignments.
+3. Open **Subject enrolments**. The migration backfills class subject offerings from existing subject-teacher assignments and initially treats those legacy offerings as compulsory. Add any new compulsory subjects; active class students are enrolled automatically. Add electives as optional offerings, then select only the students who take each optional subject.
+4. When a student is transferred to another class/session, the prior subject enrolments are cleared and compulsory subjects for the destination class are added automatically. Re-select optional subjects for the new class.
+5. Open **Assessment setup** and confirm active CA1, CA2 and EXAM components have the intended maximum scores and weights totalling 100% for each level and term.
+6. Teachers use **Results** to enter subject scores. The score grid is limited to students actively enrolled in that subject. The CSV template contains the current subject roster; imported values are loaded into the grid and still require the teacher to review and save them.
+7. Teachers use **Attendance** for subject-period attendance. Only the assigned class teacher may save the class register; subject attendance is limited to the active subject roster.
+8. Open **Bulk student import** to upload a CSV. Validate and review the row-level preview before committing. The RPC revalidates on commit and imports up to 500 rows in one batch. Imported students receive generated IDs and an active enrolment in the selected class.
+9. Use **Academic reports** to review the term/class summary and export the CSV. Principals/School Central Admins then use **Publish results**. Publication is rejected until the active assessment scheme totals 100% and every active student has CA1, CA2 and EXAM scores in each subject in which that student is enrolled.
+
+**CSV import columns:** `first_name` and `last_name` are required. `other_names`, `gender`, `date_of_birth` (`YYYY-MM-DD`) and `admission_number` are optional. Do not include passwords, PINs or sensitive medical information in the import file. Guardian/parent data is not imported by this release.
+
+## 6. Deploy the Supabase Edge Functions
 
 Install/use the Supabase CLI from the project directory. The commands below use `npx` so a global CLI installation is not required:
 
@@ -133,7 +156,7 @@ npx supabase secrets set APP_INVITE_REDIRECT_URL=https://YOUR-PROJECT.pages.dev/
 
 For local testing, the Edge Function code has localhost handling when no explicit production origin is configured. In production, use the exact trusted origin and avoid wildcard CORS origins. Do not add a trailing slash to `APP_ALLOWED_ORIGINS`; the invitation redirect example includes a trailing slash.
 
-## 6. Configure Supabase Authentication URLs and email
+## 7. Configure Supabase Authentication URLs and email
 
 After the Cloudflare URL is known:
 
@@ -151,11 +174,11 @@ http://localhost:5173/**
 
 The platform login is restricted by checking the account against the `platform_admins` table. Staff and parents use `/login`; only authorised Platform Super Admin accounts should use `/platform/login`.
 
-## 7. Publish on Cloudflare Pages using the free `pages.dev` address
+## 8. Publish on Cloudflare Pages using the free `pages.dev` address
 
 ### Why Cloudflare Pages
 
-This starter is a Vite-generated static frontend. Cloudflare Pages can build it from a GitHub repository and assign a free project subdomain such as `https://schoolos-campus.pages.dev`. Git integration can build and deploy automatically whenever the production branch is updated. Cloudflare's current Free Pages limits include 500 builds per month, one concurrent build and a 20-minute build timeout; confirm current plan limits before relying on them for school operations. Static hosting, Supabase database/auth/storage and email are separate services with separate limits and terms.
+This starter is a Vite-generated static frontend. It is configured for **Cloudflare Pages**, not Vercel. The repository includes `wrangler.toml`, the Wrangler CLI dependency, `public/_redirects`, and a `pages:deploy` script. Cloudflare Pages can build it from a GitHub repository and assign a free project subdomain such as `https://schoolos-campus.pages.dev`. Git integration can build and deploy automatically whenever the production branch is updated. Cloudflare's current Free Pages limits include 500 builds per month, one concurrent build and a 20-minute build timeout; confirm current plan limits before relying on them for school operations. Static hosting, Supabase database/auth/storage and email are separate services with separate limits and terms.
 
 Cloudflare's current Git integration documentation also points new Git-connected applications toward Workers Builds. Pages Git integration remains documented and is the specific static-site workflow used in this guide for a `pages.dev` address. In the dashboard, follow the **Continue to Pages** / Pages Git-integration path; do not accidentally choose Direct Upload if you intend to keep automatic Git deployments.
 
@@ -166,7 +189,35 @@ Official references:
 - [Cloudflare Pages SPA serving behaviour](https://developers.cloudflare.com/pages/configuration/serving-pages/)
 - [Cloudflare Pages plan limits](https://developers.cloudflare.com/pages/platform/limits/)
 
-### 7.1 Put the source in a GitHub repository
+### 8.1 Cloudflare configuration files (important)
+
+The project root must contain all of these files:
+
+- `package.json` — includes the `wrangler` development dependency and `pages:deploy` script.
+- `wrangler.toml` — identifies the Cloudflare Pages output directory as `./dist`.
+- `public/_redirects` — rewrites client-side routes to `/index.html`.
+- `vite.config.ts` — builds the React application into `dist/`.
+
+There is intentionally **no `vercel.json`**. Do not import this project as a Vercel project. In Cloudflare, choose the **Pages** deployment path for a static Vite site. If the dashboard is asking for a Worker entry point or reports that Wrangler is missing, it is likely using the Workers/Worker-first flow rather than the Pages static-site flow. The Wrangler configuration is included to make the project recognisable to Wrangler and to support CLI Pages deployment; it does not turn this SPA into a Worker with a JavaScript entry point.
+
+Install and verify the CLI locally:
+
+```bash
+npm install
+npx wrangler --version
+npm run build
+```
+
+For manual deployment after authenticating Wrangler:
+
+```bash
+npx wrangler login
+npx wrangler pages deploy dist --project-name=schoolos-campus
+```
+
+Create the Pages project in the Cloudflare dashboard first, or use the exact project name selected there. For Git-based automatic deployments, continue using the Git integration steps below.
+
+### 8.2 Put the source in a GitHub repository
 
 1. Create a new GitHub repository, preferably **Private**.
 2. Give it a name such as `schoolos-platform`.
@@ -176,7 +227,7 @@ Official references:
 ```bash
 git init
 git add .
-git commit -m "SchoolOS Release 1.1"
+git commit -m "SchoolOS Release 1.2"
 git branch -M main
 git remote add origin https://github.com/YOUR-GITHUB-USERNAME/schoolos-platform.git
 git push -u origin main
@@ -186,7 +237,7 @@ If `git init` reports an existing repository, do not initialise it again; check 
 
 Before pushing, verify `.env` is not staged. Only `.env.example` with placeholder values should be committed. Never commit service keys, database passwords, student data or real invitation credentials.
 
-### 7.2 Create a Cloudflare Pages project
+### 8.3 Create a Cloudflare Pages project
 
 1. Sign in to [Cloudflare Dashboard](https://dash.cloudflare.com/).
 2. Open **Workers & Pages**.
@@ -224,7 +275,7 @@ Cloudflare project names must be globally available within the Pages namespace. 
 
 **Choose Git integration at the start.** Cloudflare documents that a Git-integrated Pages project cannot later be switched to Direct Upload. Git integration is preferable here because each push to `main` can trigger a new production deployment, while other branches can be used for preview deployments.
 
-### 7.3 Verify direct routes and refresh behaviour
+### 8.4 Verify direct routes and refresh behaviour
 
 Open these URLs directly in a new browser tab (replace the host with the actual assigned subdomain):
 
@@ -239,7 +290,7 @@ https://YOUR-PROJECT.pages.dev/s/YOUR-SCHOOL-SLUG
 
 The included `public/_redirects` file provides a rewrite to `index.html`, and Cloudflare Pages also falls back to the root `index.html` for an SPA route when no static asset or top-level `404.html` matches. Do not add a top-level `404.html` unless you intentionally change that behaviour. Always test refresh on `/login`, `/platform/login`, `/results` and a school slug route after the first deployment.
 
-### 7.4 Update Supabase with the final Pages hostname
+### 8.5 Update Supabase with the final Pages hostname
 
 Do this after Cloudflare has generated the actual `.pages.dev` hostname:
 
@@ -250,7 +301,7 @@ Do this after Cloudflare has generated the actual `.pages.dev` hostname:
 
 If you later rename the Pages project or move to a custom domain, repeat these URL and Edge Function secret updates.
 
-### 7.5 Future updates
+### 8.6 Future updates
 
 With Git integration enabled:
 
@@ -269,7 +320,7 @@ git push origin main
 
 For significant updates, work on a separate branch first and test its preview deployment before merging into `main`.
 
-## 8. Configure the platform identity
+## 9. Configure the platform identity
 
 Sign in at `/platform/login` as the Platform Super Admin and open **Platform settings**.
 
@@ -289,7 +340,7 @@ Save the settings. The platform homepage, sign-in experience and authenticated a
 
 Use a publicly reachable HTTPS image URL for the favicon. Keep branding assets non-sensitive and appropriately licensed.
 
-## 9. Configure school identity and media
+## 10. Configure school identity and media
 
 Sign in as the School Central Admin and open **Website & media**.
 
@@ -313,11 +364,11 @@ The `school-media` bucket is public so published school websites can render imag
 - Do not upload identifiable children's photographs unless the school has completed the required approval, parental/guardian consent and privacy review.
 - Use a separate private storage bucket and signed-URL access model for sensitive student documents in a later implementation phase.
 
-## 10. Configure a pilot school
+## 11. Configure a pilot school
 
 After the Platform Super Admin registers a school and the first School Central Admin accepts the invitation:
 
-1. Complete the school name, contact details, motto, background and admissions information in the School profile.
+1. Complete the school name, contact details, motto, background and admissions information in the School profile. Manage the school logo and homepage/section imagery only through **Website & Media**; do not enter logo or homepage image URLs in the School profile.
 2. Create sections and levels as database records. An example matching the requested structure is:
    - Pre-Nursery → Pre-Nursery
    - Nursery → Nursery 1, Nursery 2
@@ -330,10 +381,10 @@ After the Platform Super Admin registers a school and the first School Central A
 6. Invite Director, Principal, Vice Principals, teachers and parents.
 7. Assign one class teacher per class responsibility and separate subject-teacher assignments per subject/class combination.
 8. Have the class teacher submit new student registrations; the authorised school administrator approves them before enrolment.
-9. Confirm subject student lists. The current Release 1.1 media work does not itself complete the previously recommended dedicated elective `subject_enrollments` enhancement; verify that feature before depending on optional/elective subject-specific rosters.
-10. Test attendance, CA1, CA2, exams, result review, publication and parent/result portal access using fictional records.
+9. Open **Subject enrolments**. Legacy subject-teacher allocations are backfilled as compulsory offerings; add optional offerings where required and select only the students who take each optional subject.
+10. Test student CSV preview and import, teacher subject-roster score entry, academic report export, attendance, CA1, CA2, exams, result review, publication and parent/result portal access using fictional records.
 
-## 11. Production test checklist
+## 12. Production test checklist
 
 Before using real school data, test at least the following:
 
@@ -348,16 +399,25 @@ Before using real school data, test at least the following:
 - The team understands that public bucket URLs can still be opened even for draft metadata records.
 - Direct routes load on refresh after Cloudflare deployment.
 - Email invitation and password recovery links return to the deployed hostname.
-- Teacher assignments, student approvals, class attendance, subject attendance, score caps and result publication are tested with separate role accounts.
+- A teacher without an active teacher membership cannot be newly assigned; invalid class/session and subject allocations are rejected.
+- A class cannot receive two different class teachers for the same academic session; class-teacher and subject-teacher responsibilities remain independent.
+- Legacy compulsory subjects are backfilled; new compulsory offerings enrol the active class roster; optional subjects include only explicitly selected students.
+- Transferring a student clears the previous subject roster and assigns compulsory subjects at the destination; optional subjects must be selected again.
+- A subject teacher can view and save marks/subject attendance only for students on that subject roster; the class register is available only to the assigned class teacher and authorised academic managers.
+- CSV student import validates before committing, rejects duplicate admission numbers and invalid dates/genders, and reports row-level results; use a throwaway test class.
+- Teacher score CSV imports only populate the current subject roster and do not save or publish until reviewed and saved.
+- Academic reports match the selected term/session/class, show completion and attendance metrics, and export CSV.
+- Publication fails for missing student-subject CA1/CA2/EXAM marks or assessment weights not totalling 100%, and succeeds only after the gaps are corrected.
+- Parent and public result lookup continue to expose published results only.
 - Database backup and restoration are tested before live records are entered.
 
 Also review the included `docs/PRODUCTION_CHECKLIST.md` before launching.
 
-## 12. Troubleshooting
+## 13. Troubleshooting
 
 | Problem | What to check |
 |---|---|
-| Cloudflare build fails | Check build log, Node version, `npm run build`, root directory and `dist` output. |
+| Cloudflare build fails | Check build log, Node version, `npm install`, `npm run build`, root directory and `dist` output. Confirm this is a Pages project, not a Worker entry-point project. |
 | Blank page after deployment | Confirm Cloudflare variables begin with `VITE_`, redeploy after changing them, and inspect browser console. |
 | `/login` or `/results` returns 404 | Confirm `public/_redirects` is included in the deployed output and no root `404.html` disables SPA fallback. |
 | Sign-in returns a redirect URL error | Correct Supabase Site URL and Redirect URLs for the exact `pages.dev` hostname. |
@@ -366,16 +426,20 @@ Also review the included `docs/PRODUCTION_CHECKLIST.md` before launching.
 | School image upload is denied | Confirm the Release 1.1 migration ran, the user has `school_admin` role for that school and the storage path starts with the exact school UUID. |
 | Section list is empty | Create and activate school sections first, then refresh the media page. |
 | Image does not show publicly | Check `is_published`, `school_public_sites.published`, logo/hero URL update, bucket URL and browser network tab. |
+| Subject enrolment or score screens report a missing table/function | Confirm the Release 1.2 migration ran successfully after the initial and branding/media migrations. |
+| A subject score grid is empty | Confirm the student is actively enrolled in the selected class and subject, that the teacher has an active assignment, and that the class/session/term are aligned. |
+| Result publication is rejected | Review missing subject enrolments, CA1/CA2/EXAM records and the active assessment weights for the class level and term. |
 
-## 13. Cost and operational notes
+## 14. Cost and operational notes
 
 - Cloudflare Pages provides a free `*.pages.dev` hostname and a Free plan with quotas; check the official current limits before launch. The official documentation currently lists 500 builds per month, one concurrent build and a 20-minute build timeout for Free Pages.
 - Cloudflare Pages static hosting is only the frontend host. Supabase database, authentication, storage, Edge Functions, email delivery, backups, analytics and support are separate services and each has its own quotas or charges.
 - A free hosting plan is suitable for a pilot and development, but it is not a promise of production-grade uptime, managed backups, support response or unlimited database use.
-- The `pages.dev` subdomain is a hosted project address, not a custom domain registered in the school's name. You can connect a custom domain later if the school or platform purchases one.
+- The `pages.dev` subdomain is a hosted project address, not a custom domain registered in each school's name. **A new school does not automatically receive `schoolslug.schoolos-campus.pages.dev`.** Cloudflare assigns one project hostname to the Pages project. In this release, each school's public website uses a path such as `https://schoolos-campus.pages.dev/s/greenfieldacademy`.
+- If you later own a domain such as `schoolos.com`, you can provide school-specific hostnames such as `greenfieldacademy.schoolos.com` using a wildcard DNS record, a Cloudflare Worker/custom hostname routing layer, and a database mapping from hostname to school. That requires the domain to be on Cloudflare and additional routing/domain verification work. Do not promise wildcard school subdomains under `pages.dev`; that namespace is controlled by Cloudflare and is not available for arbitrary tenant subdomains.
 - Cloudflare's dashboard and product documentation can change. Follow the current dashboard labels and official documentation links above.
 
-## 14. Repository map
+## 15. Repository map
 
 ```text
 src/
@@ -386,6 +450,7 @@ supabase/
   migrations/
     20261205_initial_schema.sql
     20261206_release_1_1_branding_media.sql
+    20261206_release_1_2_academic_hardening.sql
   functions/
 public/
   _redirects
@@ -396,6 +461,28 @@ docs/
   ROADMAP.md
 ```
 
-## 15. Validation status of this delivered package
+## 16. Validation status of this delivered package
 
-The source tree and TypeScript/TSX syntax have been inspected. A complete dependency installation and production Vite build could not be completed in the packaging environment because dependency installation timed out; the database migrations and Edge Functions have not been executed against your Supabase project. Run `npm install` and `npm run build` locally, apply both migrations in order, and complete the role/security checks before production use.
+The TypeScript/TSX syntax-transpilation check passed for this source snapshot. A full dependency installation and production Vite build did not complete in the build environment, so a successful production build is not claimed. The SQL migration has not been executed against a Supabase database and the role/security acceptance tests below remain required before production use.
+
+## 17. School subdomains: what is and is not automatic
+
+The current SchoolOS release does **not** create a separate subdomain for each school. All schools share one Cloudflare Pages deployment and each public school site is addressed by its database slug:
+
+```text
+https://YOUR-PAGES-PROJECT.pages.dev/s/greenfieldacademy
+https://YOUR-PAGES-PROJECT.pages.dev/s/evergreen-school
+```
+
+Cloudflare assigns one `*.pages.dev` hostname to a Pages project. You cannot create arbitrary tenant subdomains beneath that provider-owned hostname, so `greenfieldacademy.schoolos-campus.pages.dev` is not a supported automatic tenant URL.
+
+For the branded format `greenfieldacademy.schoolos.com`, first own and add `schoolos.com` to Cloudflare. Then implement all of the following in a later domain-routing phase:
+
+1. A wildcard DNS record / hostname route for `*.schoolos.com`.
+2. A Cloudflare Worker or equivalent edge router that reads the request hostname and resolves the school slug.
+3. A verified `school_domains` table mapping each hostname to exactly one school.
+4. Platform-admin controls to reserve, verify, activate and suspend school hostnames.
+5. Tenant-safe routing and canonical URL handling, including login, result lookup and school public pages.
+6. Supabase Auth redirect allowlists and invitation redirect logic that support the approved school hostnames.
+
+Until that phase is implemented, use `/s/{school-slug}`. Do not advertise individual school subdomains as already provisioned.
