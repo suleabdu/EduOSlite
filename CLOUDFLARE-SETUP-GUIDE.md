@@ -76,6 +76,7 @@ Run these files in the SQL Editor, one at a time, and in this exact order:
 2. `supabase/migrations/20261206_release_1_1_branding_media.sql`
 3. `supabase/migrations/20261206_release_1_2_academic_hardening.sql`
 4. `supabase/migrations/20261206_release_1_3_section_portals.sql`
+5. `supabase/migrations/20261206_school_creation_service_role_grants.sql` — apply this additional backend-permissions hotfix after the existing migrations if using Release 1.3.5.
 
 Wait for each query to finish successfully before running the next. If any migration reports an error, stop and resolve it rather than manually recreating only some tables or policies. The Release 1.3 migration creates the early-years development observation store and its database access policies.
 
@@ -119,6 +120,10 @@ values ('YOUR_AUTH_USER_UUID');
 6. Confirm the Platform Super Admin dashboard opens and the **Platform settings** navigation item is visible.
 
 Protect this account with a unique password and MFA wherever available. Do not share the platform administrator credentials with school personnel.
+
+## Release 1.3.2 authentication hotfix
+
+Apply `supabase/migrations/20261206_release_1_3_2_auth_permissions.sql` after the Release 1.3 migration. This explicitly grants the authenticated role the read privileges needed by account-context lookups while preserving Row Level Security. Platform Super Admin accounts are checked first and do not require a school membership. See `RELEASE-1.3.2-AUTH-HOTFIX.md` for the verification SQL and deployment steps.
 
 ## 5. Academic operations after migration
 

@@ -1,10 +1,14 @@
 # SchoolOS — Multi-school Management & Learning Platform
 
-**Current package: Release 1.3 — Section-specific Portals.**
+**Current package: Release 1.3.5 — School creation permissions hotfix (includes Releases 1.1–1.3).**
 
 A mobile-first, multi-tenant school management system starter. One platform can host multiple schools. Each school configures its own academic sections, levels, class groups, subjects, sessions, terms, teachers, parents and students. Academic structures are database records, not constants in the application code.
 
 > **Release status:** This is a runnable first-release codebase and interactive demo. The demo lets you inspect the dashboards and workflows without a backend. Live accounts, persisted school records, invitations, role enforcement and published results require a Supabase project and the deployment steps below. The database migration and Edge Functions have not yet been run against a live project or independently penetration-tested.
+
+## Latest hotfix: Release 1.3.5
+
+This patch adds the server-role SQL privileges required by the school-registration Edge Function and reads the current Supabase secret-key environment map with a legacy fallback. Apply `supabase/migrations/20261206_school_creation_service_role_grants.sql` and redeploy `create-school` before retrying school creation. See `RELEASE-1.3.5-SCHOOL-CREATION-PERMISSIONS.md`.
 
 ## What's included
 

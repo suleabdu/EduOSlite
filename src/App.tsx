@@ -148,9 +148,27 @@ function App() {
 
   useEffect(() => {
     if (!supabase) return;
-    supabase.from('platform_settings').select('*').eq('id', true).maybeSingle().then(({ data }) => {
-      if (data) setPlatformConfig({ ...DEFAULT_PLATFORM_CONFIG, ...data });
-    });
+    // Public branding is optional at boot. A denied settings request must not
+    // reject an unobserved promise or prevent the login routes from rendering.
+    // Supabase query builders implement PromiseLike rather than Promise, so use
+    // an async function with try/catch instead of chaining .catch() on the builder.
+    const client = supabase;
+    void (async () => {
+      try {
+        const { data, error } = await client
+          .from('platform_settings')
+          .select('*')
+          .eq('id', true)
+          .maybeSingle();
+        if (error) {
+          console.warn('[SchoolOS] Public platform settings could not be loaded:', error.message);
+          return;
+        }
+        if (data) setPlatformConfig({ ...DEFAULT_PLATFORM_CONFIG, ...data });
+      } catch (error: unknown) {
+        console.warn('[SchoolOS] Public platform settings request failed:', error);
+      }
+    })();
   }, []);
   useEffect(() => {
     const onSettingsUpdated = (event: Event) => setPlatformConfig({ ...DEFAULT_PLATFORM_CONFIG, ...((event as CustomEvent).detail ?? {}) });
@@ -171,15 +189,28 @@ function App() {
   const loadUserContext = useCallback(async (id: string) => {
     if (!supabase) return;
     try {
-      const [p, m, pa] = await Promise.all([getProfile(id), loadMemberships(id), isPlatformAdmin(id)]);
+      // Resolve the platform role first. A Platform Super Admin is not required
+      // to have a school_memberships row, so do not query that table for them.
+      const pa = await isPlatformAdmin(id);
+
+      // A user who entered through the dedicated platform-admin route must not
+      // fall through into a school workspace if they lack platform privileges.
+      if (window.location.pathname === '/platform/login' && !pa) {
+        showNotice('error', 'This account is not authorised for Platform Super Admin access.');
+        await supabase.auth.signOut();
+        return;
+      }
+
+      const p = await getProfile(id);
+      const m = pa ? [] : await loadMemberships(id);
       setProfile(p);
       setMemberships(m);
       setMembership(m[0] ?? null);
       setPlatformAdmin(pa);
-      if (pa && !m.length) setActiveNav('overview');
+      if (pa) setActiveNav('overview');
       navigatePage(inviteMode ? 'set-password' : 'workspace');
     } catch (err) {
-      showNotice('error', friendlyError(err));
+      showNotice('error', `We could not load your account permissions. ${friendlyError(err)}`);
     }
   }, [showNotice, inviteMode, navigatePage]);
 
@@ -234,7 +265,7 @@ function App() {
 
   if (page === 'home') return <PublicHome settings={platformConfig} onLogin={() => navigatePage('login')} onPlatformLogin={() => navigatePage('platform-login')} onResults={() => navigatePage('result')} onDemo={() => navigatePage('demo-roles')} onSchoolWebsite={() => navigatePage('school', 'greenfield-academy')} />;
   if (page === 'school') return <PublicSchoolHome slug={schoolSlug} onBack={() => navigatePage('home')} onLogin={() => navigatePage('login')} onResults={() => navigatePage('result')} />;
-  if (page === 'login' || page === 'platform-login') return <LoginPage platformName={platformConfig.platform_name} logoUrl={platformConfig.logo_url} primaryColor={platformConfig.primary_color} accentColor={platformConfig.accent_color} adminOnly={page === 'platform-login'} onBack={() => navigatePage('home')} onSuccess={(id) => { setUserId(id); void loadUserContext(id); }} onNotice={showNotice} />;
+  if (page === 'login' || page === 'platform-login') return <LoginPage platformName={platformConfig.platform_name} logoUrl={platformConfig.logo_url} primaryColor={platformConfig.primary_color} accentColor={platformConfig.accent_color} adminOnly={page === 'platform-login'} onBack={() => navigatePage('home')} onSuccess={(id) => { setUserId(id); }} onNotice={showNotice} />;
   if (page === 'set-password') return <PasswordSetupPage onNotice={showNotice} onComplete={() => { setInviteMode(false); navigatePage('workspace'); window.history.replaceState(null, '', window.location.pathname + window.location.search); }} />;
   if (page === 'result') return <ResultPortal onBack={() => navigatePage('home')} demo={demo} onNotice={showNotice} />;
   if (page === 'demo-roles') return <DemoRolePicker onBack={() => navigatePage('home')} onChoose={enterDemo} />;
@@ -374,12 +405,23 @@ function LoginPage({ platformName, logoUrl, primaryColor, accentColor, adminOnly
     e.preventDefault();
     if (!supabase) { onNotice('info', 'Connect your Supabase project to sign in with real accounts.'); return; }
     setBusy(true);
-    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    setBusy(false);
-    if (error) onNotice('error', error.message);
-    else if (data.user) {
-      if (adminOnly && !(await isPlatformAdmin(data.user.id))) { await supabase.auth.signOut(); onNotice('error', 'This account is not authorised for Platform Super Admin access.'); }
-      else onSuccess(data.user.id);
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) {
+        onNotice('error', error.message);
+        return;
+      }
+      if (data.user) {
+        // The global Supabase auth listener loads the account context and checks
+        // the platform role. Avoid a second, racing permission lookup here.
+        onSuccess(data.user.id);
+      } else {
+        onNotice('error', 'Authentication completed without returning a user. Please try again.');
+      }
+    } catch (error) {
+      onNotice('error', `Sign-in could not be completed. ${friendlyError(error)}`);
+    } finally {
+      setBusy(false);
     }
   };
   const sendReset = async () => {
@@ -465,9 +507,32 @@ function PlatformAdminPage({ page, demo, onNotice }: { page: string; demo: boole
     if (demo) { onNotice('info', 'Demo preview: school registration is enabled after connecting Supabase.'); setShowForm(false); return; }
     if (!supabase) return;
     setSaving(true);
-    const { data, error } = await supabase.functions.invoke('create-school', { body: form });
-    setSaving(false);
-    if (error) onNotice('error', error.message); else { onNotice('success', `School registration started for ${form.name}.`); setShowForm(false); setForm({ name: '', slug: '', owner_name: '', owner_email: '' }); void load(); }
+    try {
+      const { data, error } = await supabase.functions.invoke('create-school', { body: form });
+      if (error) {
+        let message = error.message || 'School registration failed.';
+        const response = (error as { context?: unknown }).context;
+        if (response instanceof Response) {
+          try {
+            const payload = await response.clone().json() as { error?: string; message?: string; code?: string };
+            message = payload.error || payload.message || message;
+            if (payload.code) message = `${message} (code: ${payload.code})`;
+          } catch {
+            // Keep the SDK error message if the function did not return JSON.
+          }
+        }
+        onNotice('error', message);
+        return;
+      }
+      onNotice('success', data?.message || `School registration started for ${form.name}.`);
+      setShowForm(false);
+      setForm({ name: '', slug: '', owner_name: '', owner_email: '' });
+      void load();
+    } catch (error) {
+      onNotice('error', error instanceof Error ? error.message : 'School registration failed. Check your connection and try again.');
+    } finally {
+      setSaving(false);
+    }
   };
   return <>
     <PageHeading eyebrow="PLATFORM CONTROL CENTRE" title="Good morning, administrator" description="Manage school registrations and platform-wide activity." action={<button className="btn btn-primary" onClick={() => setShowForm(true)}><Plus size={16} /> Register a school</button>} />
@@ -476,7 +541,7 @@ function PlatformAdminPage({ page, demo, onNotice }: { page: string; demo: boole
       <div className="table-wrap"><table><thead><tr><th>School</th><th>School ID</th><th>Status</th><th>Created</th><th /></tr></thead><tbody>{schools.map((school) => <tr key={school.id}><td><div className="table-person"><span className="table-avatar"><School size={16} /></span><b>{school.name}</b></div></td><td className="mono-text">{school.slug}</td><td><StatusPill value={school.status} /></td><td>{school.created_at ? new Date(school.created_at).toLocaleDateString() : 'Demo record'}</td><td><button className="btn btn-small btn-outline" disabled={statusSaving === school.id} onClick={() => void changeSchoolStatus(school)}>{statusSaving === school.id ? 'Saving…' : school.status === 'active' ? 'Suspend' : 'Activate'}</button></td></tr>)}</tbody></table></div>
       {!schools.length && <EmptyState title="No schools registered" detail="Register the first school to start building its workspace." />}
     </Panel>
-    {showForm && <Modal title="Register a new school" subtitle="A school workspace and its first administrator will be created." onClose={() => setShowForm(false)}><form className="stack-form" onSubmit={createSchool}><FormField label="Official school name"><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value, slug: form.slug || slugify(e.target.value) })} placeholder="e.g. Greenfield Academy" /></FormField><FormField label="School web address / slug"><input required pattern="[a-z0-9-]+" value={form.slug} onChange={(e) => setForm({ ...form, slug: slugify(e.target.value) })} placeholder="greenfield-academy" /></FormField><div className="form-divider">FIRST SCHOOL ADMINISTRATOR</div><FormField label="Administrator's full name"><input required value={form.owner_name} onChange={(e) => setForm({ ...form, owner_name: e.target.value })} placeholder="Full name" /></FormField><FormField label="Administrator's email"><input required type="email" value={form.owner_email} onChange={(e) => setForm({ ...form, owner_email: e.target.value })} placeholder="admin@school.edu" /></FormField><div className="modal-actions"><button type="button" className="btn btn-outline" onClick={() => setShowForm(false)}>Cancel</button><button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Creating…' : 'Create school'} <ArrowRight size={15} /></button></div></form></Modal>}
+    {showForm && <Modal title="Register a new school" subtitle="A school workspace and its first administrator will be created." onClose={() => setShowForm(false)}><form className="stack-form" onSubmit={createSchool}><FormField label="Official school name"><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value, slug: form.slug || slugify(e.target.value) })} placeholder="e.g. Greenfield Academy" /></FormField><FormField label="School web address / slug"><input required pattern="^[a-z0-9]+(-[a-z0-9]+)*$" minLength={3} maxLength={80} value={form.slug} onChange={(e) => setForm({ ...form, slug: slugify(e.target.value) })} placeholder="greenfield-academy" /></FormField><div className="form-divider">FIRST SCHOOL ADMINISTRATOR</div><FormField label="Administrator's full name"><input required value={form.owner_name} onChange={(e) => setForm({ ...form, owner_name: e.target.value })} placeholder="Full name" /></FormField><FormField label="Administrator's email"><input required type="email" value={form.owner_email} onChange={(e) => setForm({ ...form, owner_email: e.target.value })} placeholder="admin@school.edu" /></FormField><div className="modal-actions"><button type="button" className="btn btn-outline" onClick={() => setShowForm(false)}>Cancel</button><button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Creating…' : 'Create school'} <ArrowRight size={15} /></button></div></form></Modal>}
   </>;
 }
 
