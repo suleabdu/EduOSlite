@@ -1,12 +1,16 @@
 # SchoolOS — Multi-school Management & Learning Platform
 
+**Current package: Release 1.1 — Platform Control Centre, Branding & Media.**
+
 A mobile-first, multi-tenant school management system starter. One platform can host multiple schools. Each school configures its own academic sections, levels, class groups, subjects, sessions, terms, teachers, parents and students. Academic structures are database records, not constants in the application code.
 
 > **Release status:** This is a runnable first-release codebase and interactive demo. The demo lets you inspect the dashboards and workflows without a backend. Live accounts, persisted school records, invitations, role enforcement and published results require a Supabase project and the deployment steps below. The database migration and Edge Functions have not yet been run against a live project or independently penetration-tested.
 
 ## What's included
 
-- Public SchoolOS platform homepage and editable school microsite at `/s/<school-slug>`.
+- Public SchoolOS platform homepage at `/`, general sign-in at `/login`, Platform Super Admin sign-in at `/platform/login`, result lookup at `/results`, demo at `/demo`, and school microsites at `/s/<school-slug>`.
+- Platform settings for name, tagline, logo, favicon URL, theme colours, homepage copy, announcements, support details, footer and maintenance notice.
+- School Central Admin media library for logos, hero banners, feature images, optional section images and facilities; uploads are stored in school-scoped Supabase Storage paths.
 - Platform Super Admin: register schools, view institutions and activate/suspend school access.
 - School Central Admin: configure the school website, academic sections, grade levels, class groups, subjects, academic sessions, terms, grading bands and score schemes; invite staff/parents; review teacher-submitted student registrations; create/reset result PINs; publish results.
 - Director and Principal workspaces for institutional oversight, class/student views, staff directory, academic performance and reports. Principal can publish/unpublish class results.
@@ -44,10 +48,11 @@ Create a new Supabase project for this installation. Use a dedicated project for
 ### Database setup
 
 1. Open the project's SQL Editor.
-2. Run the complete file `supabase/migrations/20261205_initial_schema.sql`.
-3. Confirm that the migration completes successfully and the tables/functions/policies appear in the database.
-4. In Project Settings → API, copy the project URL and the **publishable/anon client key**.
-5. Copy `.env.example` to `.env` and set:
+2. Run `supabase/migrations/20261205_initial_schema.sql`.
+3. Run `supabase/migrations/20261206_release_1_1_branding_media.sql` after the initial migration.
+4. Confirm that both migrations complete successfully and the tables/functions/policies appear in the database.
+5. In Project Settings → API, copy the project URL and the **publishable/anon client key**.
+6. Copy `.env.example` to `.env` and set:
 
 ```dotenv
 VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
@@ -134,7 +139,7 @@ npm run preview
 
 The production bundle is written to `dist/`. Deploy that folder to a static host that permits the intended school/commercial use, and configure SPA fallback/rewrite so routes such as `/s/<slug>` return `index.html`.
 
-Vercel, Cloudflare Pages, Netlify and similar providers can host a Vite frontend; compare their current plan terms, data-processing terms, regional availability, limits and commercial-use conditions before choosing one. A free development tier is not a promise that a live school service will remain free or meet production availability obligations.
+Cloudflare Pages is the selected zero-cost starter host for this release and assigns a `*.pages.dev` project subdomain; see `docs/SETUP_GUIDE.md` for GitHub integration, build variables and Supabase redirect configuration. Vercel, Cloudflare Pages, Netlify and similar providers can host a Vite frontend; compare their current plan terms, data-processing terms, regional availability, limits and commercial-use conditions before choosing one. A free development tier is not a promise that a live school service will remain free or meet production availability obligations.
 
 ## 6. Important security and operational notes
 
@@ -144,7 +149,7 @@ Vercel, Cloudflare Pages, Netlify and similar providers can host a Vite frontend
 - Back up the database, test restoration, set an incident-response contact and decide retention/deletion rules before live use.
 - Publish only school information and staff/student highlights approved for public display. Do not publish identifiable child images or personal details without the appropriate school approvals and legal basis.
 - Review the Nigeria Data Protection Act 2023 and applicable education/child-protection requirements before processing real children's data. Obtain parental/guardian consent where required, publish a privacy notice, minimise collected information and restrict access to authorised personnel.
-- The current website builder uses URLs for logo/hero images; full managed image uploads and private document storage are follow-up work.
+- The Release 1.1 school media library supports public institutional image uploads. The `school-media` bucket is public at the file URL level; draft metadata does not make a file private. Private student documents require a separate private-bucket implementation.
 
 ## Repository map
 
@@ -161,6 +166,7 @@ supabase/
   functions/              Server-side school registration, invitations and result lookup
   config.toml             Local Supabase function settings
 docs/
+  SETUP_GUIDE.md          Complete local, Supabase and Cloudflare Pages guide
   PRODUCTION_CHECKLIST.md Pre-launch security/operations checklist
   ROADMAP.md              Gradual implementation plan
 .env.example              Frontend configuration template

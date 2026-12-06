@@ -8,6 +8,7 @@ import {
   BookMarked, UserPlus, Layers3, SlidersHorizontal, RefreshCw, Save, Eye,
   Building2, ChartNoAxesCombined, LockKeyhole, Mail, Phone, MapPin, Clock3,
   CalendarCheck, CircleHelp, ExternalLink, Trash2, Pencil, Download, Filter,
+  Image as ImageIcon, UploadCloud, Globe, Palette, Settings,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
 import { friendlyError, getProfile, isPlatformAdmin, loadMemberships } from './lib/api';
@@ -17,6 +18,22 @@ import { ROLE_LABELS } from './lib/types';
 import './styles.css';
 
 type Notice = { kind: 'success' | 'error' | 'info'; text: string };
+type AppPage = 'home' | 'login' | 'platform-login' | 'result' | 'workspace' | 'demo-roles' | 'school' | 'set-password';
+const DEFAULT_PLATFORM_CONFIG = { platform_name: 'SchoolOS', tagline: 'School management & learning', description: 'A connected workspace for school leaders, teachers and parents.', announcement_text: '', home_eyebrow: 'ONE PLATFORM. EVERY SCHOOL JOURNEY.', home_title: 'Better school operations.', home_highlight: 'Better learning.', support_email: '', support_phone: '', primary_color: '#173b32', accent_color: '#a8792f', logo_url: '', favicon_url: '', footer_text: 'Secure, connected and ready to grow with your school.', maintenance_mode: false };
+function navFromPath(path: string): string {
+  const match = path.match(/^\/app\/([a-z-]+)$/);
+  return match?.[1] || 'overview';
+}
+function routeFromPath(path: string): AppPage {
+  if (path === '/platform/login') return 'platform-login';
+  if (path === '/login' || path === '/signin') return 'login';
+  if (path === '/results' || path === '/result') return 'result';
+  if (path === '/demo') return 'demo-roles';
+  if (path.startsWith('/s/')) return 'school';
+  if (path === '/app' || path.startsWith('/app/')) return 'workspace';
+  return 'home';
+}
+
 type Profile = { id: string; full_name: string; email: string; phone?: string | null };
 type NavItem = { id: string; label: string; icon: typeof Home };
 
@@ -24,6 +41,7 @@ const NAV: Record<AppRole, NavItem[]> = {
   platform_admin: [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'schools', label: 'Registered schools', icon: School },
+    { id: 'settings', label: 'Platform settings', icon: Settings },
   ],
   school_admin: [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -34,6 +52,7 @@ const NAV: Record<AppRole, NavItem[]> = {
     { id: 'assessment', label: 'Assessment setup', icon: SlidersHorizontal },
     { id: 'publication', label: 'Publish results', icon: ClipboardCheck },
     { id: 'school-profile', label: 'School profile', icon: Settings2 },
+    { id: 'website-media', label: 'Website & media', icon: ImageIcon },
   ],
   director: [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -73,8 +92,9 @@ const NAV: Record<AppRole, NavItem[]> = {
 
 function App() {
   const [inviteMode, setInviteMode] = useState(() => /type=(invite|recovery)/i.test(window.location.hash));
-  const [page, setPage] = useState<'home' | 'login' | 'result' | 'workspace' | 'demo-roles' | 'school' | 'set-password'>(() => /type=(invite|recovery)/i.test(window.location.hash) ? 'set-password' : window.location.pathname.startsWith('/s/') ? 'school' : 'home');
+  const [page, setPage] = useState<AppPage>(() => /type=(invite|recovery)/i.test(window.location.hash) ? 'set-password' : routeFromPath(window.location.pathname));
   const [schoolSlug, setSchoolSlug] = useState(() => window.location.pathname.startsWith('/s/') ? decodeURIComponent(window.location.pathname.split('/')[2] || '') : 'greenfield-academy');
+  const [platformConfig, setPlatformConfig] = useState<any>(DEFAULT_PLATFORM_CONFIG);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [userId, setUserId] = useState<string | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -83,11 +103,11 @@ function App() {
   const [membership, setMembership] = useState<RoleMembership | null>(null);
   const [demo, setDemo] = useState(!isSupabaseConfigured);
   const [demoRole, setDemoRole] = useState<AppRole>(initialDemoRole);
-  const [activeNav, setActiveNav] = useState('overview');
+  const [activeNav, setActiveNav] = useState(() => navFromPath(window.location.pathname));
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
 
-  const role: AppRole | null = demo ? demoRole : platformAdmin && !membership ? 'platform_admin' : membership?.role ?? null;
+  const role: AppRole | null = demo ? demoRole : platformAdmin ? 'platform_admin' : membership?.role ?? null;
   const schoolId = demo ? demoSchool.id : membership?.school_id ?? null;
   const schoolName = demo ? demoSchool.name : membership?.schools?.name ?? 'Your school';
   const name = profile?.full_name || (demo ? 'Demo User' : 'User');
@@ -95,6 +115,46 @@ function App() {
     setNotice({ kind, text });
     window.setTimeout(() => setNotice(null), 4200);
   }, []);
+
+  const navigatePage = useCallback((next: AppPage, slug?: string) => {
+    if (next === 'school' && slug) setSchoolSlug(slug);
+    setPage(next);
+    const path = next === 'home' ? '/' : next === 'login' ? '/login' : next === 'platform-login' ? '/platform/login' : next === 'result' ? '/results' : next === 'demo-roles' ? '/demo' : next === 'school' ? `/s/${encodeURIComponent(slug || schoolSlug)}` : next === 'workspace' ? (window.location.pathname.startsWith('/app/') ? window.location.pathname : '/app') : window.location.pathname;
+    if (window.location.pathname !== path) window.history.pushState({}, '', path);
+  }, [schoolSlug]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const nextPage = routeFromPath(window.location.pathname);
+      if (nextPage === 'school') setSchoolSlug(decodeURIComponent(window.location.pathname.split('/')[2] || ''));
+      setPage(nextPage);
+      setActiveNav(navFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.from('platform_settings').select('*').eq('id', true).maybeSingle().then(({ data }) => {
+      if (data) setPlatformConfig({ ...DEFAULT_PLATFORM_CONFIG, ...data });
+    });
+  }, []);
+  useEffect(() => {
+    const onSettingsUpdated = (event: Event) => setPlatformConfig({ ...DEFAULT_PLATFORM_CONFIG, ...((event as CustomEvent).detail ?? {}) });
+    window.addEventListener('schoolos-platform-settings-updated', onSettingsUpdated);
+    return () => window.removeEventListener('schoolos-platform-settings-updated', onSettingsUpdated);
+  }, []);
+  useEffect(() => {
+    if (platformConfig.favicon_url) {
+      let icon = document.querySelector<HTMLLinkElement>('link[rel=\"icon\"]');
+      if (!icon) { icon = document.createElement('link'); icon.rel = 'icon'; document.head.appendChild(icon); }
+      icon.href = platformConfig.favicon_url;
+    }
+    const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (theme) theme.content = platformConfig.primary_color || '#173b32';
+    document.title = `${platformConfig.platform_name || 'SchoolOS'} — School Management & Learning`;
+  }, [platformConfig]);
 
   const loadUserContext = useCallback(async (id: string) => {
     if (!supabase) return;
@@ -105,11 +165,11 @@ function App() {
       setMembership(m[0] as RoleMembership | undefined ?? null);
       setPlatformAdmin(pa);
       if (pa && !m.length) setActiveNav('overview');
-      setPage(inviteMode ? 'set-password' : 'workspace');
+      navigatePage(inviteMode ? 'set-password' : 'workspace');
     } catch (err) {
       showNotice('error', friendlyError(err));
     }
-  }, [showNotice, inviteMode]);
+  }, [showNotice, inviteMode, navigatePage]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -120,6 +180,7 @@ function App() {
         setUserId(data.session.user.id);
         void loadUserContext(data.session.user.id);
       }
+      if (!data.session?.user && window.location.pathname.startsWith('/app')) { window.history.replaceState({}, '', '/login'); setPage('login'); }
       setAuthReady(true);
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -133,23 +194,23 @@ function App() {
         setMemberships([]);
         setMembership(null);
         setPlatformAdmin(false);
-        setPage('home');
+        navigatePage('home');
       }
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
-  }, [loadUserContext]);
+  }, [loadUserContext, navigatePage]);
 
   const enterDemo = (selectedRole: AppRole) => {
     setDemo(true);
     setDemoRole(selectedRole);
-    setPage('workspace');
+    navigatePage('workspace');
     setMembership(null);
     setActiveNav('overview');
   };
 
   const signOut = async () => {
     if (demo) {
-      setPage('home');
+      navigatePage('home');
       setDemo(false);
       setDemoRole('school_admin');
       return;
@@ -159,12 +220,12 @@ function App() {
 
   if (!authReady) return <div className="boot-screen"><div className="brand-mark"><GraduationCap size={23} /></div><p>Preparing your school workspace…</p></div>;
 
-  if (page === 'home') return <PublicHome onLogin={() => setPage('login')} onResults={() => setPage('result')} onDemo={() => setPage('demo-roles')} onSchoolWebsite={() => { setSchoolSlug('greenfield-academy'); setPage('school'); }} />;
-  if (page === 'school') return <PublicSchoolHome slug={schoolSlug} onBack={() => setPage('home')} onLogin={() => setPage('login')} onResults={() => setPage('result')} />;
-  if (page === 'login') return <LoginPage onBack={() => setPage('home')} onSuccess={(id) => { setUserId(id); void loadUserContext(id); }} onNotice={showNotice} />;
-  if (page === 'set-password') return <PasswordSetupPage onNotice={showNotice} onComplete={() => { setInviteMode(false); setPage('workspace'); window.history.replaceState(null, '', window.location.pathname + window.location.search); }} />;
-  if (page === 'result') return <ResultPortal onBack={() => setPage('home')} demo={demo} onNotice={showNotice} />;
-  if (page === 'demo-roles') return <DemoRolePicker onBack={() => setPage('home')} onChoose={enterDemo} />;
+  if (page === 'home') return <PublicHome settings={platformConfig} onLogin={() => navigatePage('login')} onPlatformLogin={() => navigatePage('platform-login')} onResults={() => navigatePage('result')} onDemo={() => navigatePage('demo-roles')} onSchoolWebsite={() => navigatePage('school', 'greenfield-academy')} />;
+  if (page === 'school') return <PublicSchoolHome slug={schoolSlug} onBack={() => navigatePage('home')} onLogin={() => navigatePage('login')} onResults={() => navigatePage('result')} />;
+  if (page === 'login' || page === 'platform-login') return <LoginPage platformName={platformConfig.platform_name} logoUrl={platformConfig.logo_url} primaryColor={platformConfig.primary_color} accentColor={platformConfig.accent_color} adminOnly={page === 'platform-login'} onBack={() => navigatePage('home')} onSuccess={(id) => { setUserId(id); void loadUserContext(id); }} onNotice={showNotice} />;
+  if (page === 'set-password') return <PasswordSetupPage onNotice={showNotice} onComplete={() => { setInviteMode(false); navigatePage('workspace'); window.history.replaceState(null, '', window.location.pathname + window.location.search); }} />;
+  if (page === 'result') return <ResultPortal onBack={() => navigatePage('home')} demo={demo} onNotice={showNotice} />;
+  if (page === 'demo-roles') return <DemoRolePicker onBack={() => navigatePage('home')} onChoose={enterDemo} />;
 
   if (!role) return <AccessPending onSignOut={signOut} />;
 
@@ -173,11 +234,11 @@ function App() {
   const isDirectorRole = ['director', 'principal'].includes(role);
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" style={{ ['--green' as any]: platformConfig.primary_color || '#173b32', ['--green-2' as any]: platformConfig.primary_color || '#245848', ['--gold' as any]: platformConfig.accent_color || '#a8792f' }}>
       <aside className={`sidebar ${mobileNavOpen ? 'sidebar-open' : ''}`}>
         <div className="sidebar-brand">
-          <div className="brand-mark"><GraduationCap size={22} /></div>
-          <div><strong>SchoolOS</strong><span>Learning & management</span></div>
+          <div className="brand-mark">{platformConfig.logo_url ? <img src={platformConfig.logo_url} alt="Platform logo" /> : <GraduationCap size={22} />}</div>
+          <div><strong>{platformConfig.platform_name || 'SchoolOS'}</strong><span>{platformConfig.tagline || 'Learning & management'}</span></div>
           <button className="icon-btn sidebar-close" onClick={() => setMobileNavOpen(false)} aria-label="Close menu"><X size={18} /></button>
         </div>
         <div className="school-switcher">
@@ -189,7 +250,7 @@ function App() {
         <nav className="side-nav">
           {navItems.map((item) => {
             const Icon = item.icon;
-            return <button key={item.id} className={`nav-link ${currentPage === item.id ? 'active' : ''}`} onClick={() => { setActiveNav(item.id); setMobileNavOpen(false); }}><Icon size={18} /><span>{item.label}</span>{currentPage === item.id && <span className="nav-active-dot" />}</button>;
+            return <button key={item.id} className={`nav-link ${currentPage === item.id ? 'active' : ''}`} onClick={() => { setActiveNav(item.id); setMobileNavOpen(false); const nextPath = `/app/${item.id}`; if (window.location.pathname !== nextPath) window.history.pushState({}, '', nextPath); }}><Icon size={18} /><span>{item.label}</span>{currentPage === item.id && <span className="nav-active-dot" />}</button>;
           })}
         </nav>
         <div className="sidebar-bottom">
@@ -205,28 +266,33 @@ function App() {
         </header>
         {demo && <div className="demo-banner"><AlertCircle size={15} /> Preview environment: changes here are illustrative and will not be stored. Connect Supabase to enable real accounts and records.</div>}
         <div className="page-content">
-          {role === 'platform_admin' && <PlatformAdminPage demo={demo} onNotice={showNotice} />}
+          {role === 'platform_admin' && <PlatformAdminPage page={currentPage} demo={demo} onNotice={showNotice} />}
           {role === 'school_admin' && <SchoolAdminPage page={currentPage} schoolId={schoolId!} userId={userId} demo={demo} onNotice={showNotice} />}
           {isDirectorRole && <LeadershipPage page={currentPage} role={role} schoolId={schoolId!} demo={demo} onNotice={showNotice} onNavigate={setActiveNav} />}
           {role === 'vice_principal' && <VicePrincipalPage page={currentPage} schoolId={schoolId!} demo={demo} onNotice={showNotice} />}
           {role === 'teacher' && <TeacherPage page={currentPage} schoolId={schoolId!} userId={userId} demo={demo} onNotice={showNotice} onNavigate={setActiveNav} />}
           {role === 'parent' && <ParentPage page={currentPage} schoolId={schoolId!} demo={demo} onNotice={showNotice} onNavigate={setActiveNav} />}
         </div>
-        <footer className="app-footer"><span>© {new Date().getFullYear()} SchoolOS</span><span>Secure school operations · Mobile-first learning</span></footer>
+        <footer className="app-footer"><span>© {new Date().getFullYear()} {platformConfig.platform_name || 'SchoolOS'}</span><span>{platformConfig.footer_text || 'Secure school operations · Mobile-first learning'}</span></footer>
       </main>
       {notice && <div className={`toast toast-${notice.kind}`}><span>{notice.kind === 'success' ? <CheckCircle2 size={18} /> : notice.kind === 'error' ? <AlertCircle size={18} /> : <Bell size={18} />}</span>{notice.text}<button onClick={() => setNotice(null)} aria-label="Dismiss"><X size={15} /></button></div>}
     </div>
   );
 }
 
-function PublicHome({ onLogin, onResults, onDemo, onSchoolWebsite }: { onLogin: () => void; onResults: () => void; onDemo: () => void; onSchoolWebsite: () => void }) {
-  return <div className="public-page">
-    <header className="public-header"><a className="public-brand" href="#top"><span className="brand-mark"><GraduationCap size={22} /></span><span><strong>SchoolOS</strong><small>School management & learning</small></span></a><nav><a href="#platform">Platform</a><a href="#portals">Portals</a><a href="#features">Features</a></nav><div className="public-actions"><button className="btn btn-quiet" onClick={onSchoolWebsite}>School website</button><button className="btn btn-quiet" onClick={onResults}>Check result</button><button className="btn btn-primary" onClick={onLogin}>Sign in <ArrowRight size={16} /></button></div><button className="mobile-public-login" onClick={onLogin}><Menu size={21} /></button></header>
-    <section className="public-hero" id="top"><div className="hero-copy"><span className="eyebrow"><span className="eyebrow-dot" /> ONE PLATFORM. EVERY SCHOOL JOURNEY.</span><h1>Better school operations. <em>Better learning.</em></h1><p>A connected workspace for school leaders, teachers and parents. Manage your school structure, classrooms, attendance and academic performance in one secure place.</p><div className="hero-buttons"><button className="btn btn-primary btn-large" onClick={onLogin}>Access your portal <ArrowRight size={17} /></button><button className="btn btn-outline btn-large" onClick={onDemo}>Explore live preview</button></div><div className="hero-proof"><span><ShieldCheck size={16} /> Role-based access</span><span><SmartphoneIcon /> Mobile-first</span><span><Layers3 size={16} /> Flexible school structure</span></div></div><div className="hero-visual"><div className="hero-orbit orbit-one" /><div className="hero-orbit orbit-two" /><div className="dashboard-preview"><div className="preview-top"><span className="preview-logo"><GraduationCap size={15} /></span><span>School overview</span><span className="preview-live">● Live</span></div><div className="preview-welcome"><div><small>INSTITUTIONAL OVERVIEW</small><strong>Good morning, Principal</strong><span>Here is your school at a glance.</span></div><div className="preview-user">PA</div></div><div className="preview-stats"><div><span>Students</span><b>1,248</b><small>Across all sections</small></div><div><span>Teachers</span><b>68</b><small>Active staff</small></div><div><span>Attendance</span><b>94.6%</b><small>Today</small></div></div><div className="preview-chart"><div className="preview-chart-title"><strong>Academic engagement</strong><span>This term</span></div><div className="chart-bars">{[34, 50, 42, 66, 54, 74, 63, 85, 72, 91, 77, 95].map((v, i) => <i key={i} style={{ height: `${v}%` }} />)}</div><div className="chart-labels"><span>Week 1</span><span>Week 6</span><span>Week 12</span></div></div><div className="preview-bottom"><span><span className="small-avatar avatar-green">AM</span> Amina Musa</span><span className="preview-score">92% <small>Academic progress</small></span></div></div><div className="float-note float-note-one"><span className="float-icon"><ClipboardCheck size={17} /></span><span><b>Results ready</b><small>Term reports published</small></span><CheckCircle2 size={17} className="float-check" /></div><div className="float-note float-note-two"><span className="float-icon float-purple"><CalendarCheck size={17} /></span><span><b>Attendance tracked</b><small>Daily classroom register</small></span></div></div></section>
+function PublicHome({ settings, onLogin, onPlatformLogin, onResults, onDemo, onSchoolWebsite }: { settings: any; onLogin: () => void; onPlatformLogin: () => void; onResults: () => void; onDemo: () => void; onSchoolWebsite: () => void }) {
+  const platformName = settings.platform_name || 'SchoolOS';
+  const primary = settings.primary_color || '#173b32';
+  const accent = settings.accent_color || '#a8792f';
+  return <div className="public-page" style={{ ['--green' as any]: primary, ['--green-2' as any]: primary, ['--gold' as any]: accent }}> 
+    {settings.maintenance_mode && <div className="platform-maintenance-banner"><AlertCircle size={15}/> The platform is undergoing scheduled maintenance. Some services may be temporarily unavailable.</div>}
+    {settings.announcement_text && <div className="platform-announcement-banner"><Bell size={14}/>{settings.announcement_text}</div>}
+    <header className="public-header"><a className="public-brand" href="#top"><span className="brand-mark">{settings.logo_url ? <img src={settings.logo_url} alt={`${platformName} logo`} /> : <GraduationCap size={22} />}</span><span><strong>{platformName}</strong><small>{settings.tagline || 'School management & learning'}</small></span></a><nav><a href="#platform">Platform</a><a href="#portals">Portals</a><a href="#features">Features</a></nav><div className="public-actions"><button className="btn btn-quiet" onClick={onSchoolWebsite}>School website</button><button className="btn btn-quiet" onClick={onResults}>Check result</button><button className="btn btn-quiet platform-admin-link" onClick={onPlatformLogin}>Platform admin</button><button className="btn btn-primary" onClick={onLogin}>Sign in <ArrowRight size={16} /></button></div><button className="mobile-public-login" onClick={onLogin}><Menu size={21} /></button></header>
+    <section className="public-hero" id="top"><div className="hero-copy"><span className="eyebrow"><span className="eyebrow-dot" /> {settings.home_eyebrow || DEFAULT_PLATFORM_CONFIG.home_eyebrow}</span><h1>{settings.home_title || 'Better school operations.'} <em>{settings.home_highlight || 'Better learning.'}</em></h1><p>{settings.description || DEFAULT_PLATFORM_CONFIG.description}</p><div className="hero-buttons"><button className="btn btn-primary btn-large" onClick={onLogin}>Access your portal <ArrowRight size={17} /></button><button className="btn btn-outline btn-large" onClick={onDemo}>Explore live preview</button></div><div className="hero-proof"><span><ShieldCheck size={16} /> Role-based access</span><span><SmartphoneIcon /> Mobile-first</span><span><Layers3 size={16} /> Flexible school structure</span></div></div><div className="hero-visual"><div className="hero-orbit orbit-one" /><div className="hero-orbit orbit-two" /><div className="dashboard-preview"><div className="preview-top"><span className="preview-logo"><GraduationCap size={15} /></span><span>School overview</span><span className="preview-live">● Live</span></div><div className="preview-welcome"><div><small>INSTITUTIONAL OVERVIEW</small><strong>Good morning, Principal</strong><span>Here is your school at a glance.</span></div><div className="preview-user">PA</div></div><div className="preview-stats"><div><span>Students</span><b>1,248</b><small>Across all sections</small></div><div><span>Teachers</span><b>68</b><small>Active staff</small></div><div><span>Attendance</span><b>94.6%</b><small>Today</small></div></div><div className="preview-chart"><div className="preview-chart-title"><strong>Academic engagement</strong><span>This term</span></div><div className="chart-bars">{[34, 50, 42, 66, 54, 74, 63, 85, 72, 91, 77, 95].map((v, i) => <i key={i} style={{ height: `${v}%` }} />)}</div><div className="chart-labels"><span>Week 1</span><span>Week 6</span><span>Week 12</span></div></div><div className="preview-bottom"><span><span className="small-avatar avatar-green">AM</span> Amina Musa</span><span className="preview-score">92% <small>Academic progress</small></span></div></div><div className="float-note float-note-one"><span className="float-icon"><ClipboardCheck size={17} /></span><span><b>Results ready</b><small>Term reports published</small></span><CheckCircle2 size={17} className="float-check" /></div><div className="float-note float-note-two"><span className="float-icon float-purple"><CalendarCheck size={17} /></span><span><b>Attendance tracked</b><small>Daily classroom register</small></span></div></div></section>
     <section className="trust-strip"><span>ONE CONNECTED SCHOOL COMMUNITY</span><div><span><School size={18} /> School leadership</span><span><Users size={18} /> Teachers & staff</span><span><UserRound size={18} /> Parents</span><span><GraduationCap size={18} /> Students</span></div></section>
     <section className="public-section" id="platform"><div className="section-intro"><span className="eyebrow">BUILT AROUND YOUR SCHOOL</span><h2>Your school. Your structure. <em>One source of truth.</em></h2><p>Each institution configures its own sections, levels, classes, subjects and academic calendar. No fixed class list or one-size-fits-all setup.</p></div><div className="public-grid" id="portals"><div className="public-feature-card"><span className="feature-icon"><Building2 size={21} /></span><h3>School administration</h3><p>Manage institutional details, academic structure, staff, roles, admissions and school-wide settings.</p><a onClick={onLogin}>School admin portal <ArrowRight size={15} /></a></div><div className="public-feature-card"><span className="feature-icon feature-blue"><BookOpen size={21} /></span><h3>Teacher workspace</h3><p>See assigned classes and subjects, take attendance, manage lesson notes and enter assessment scores.</p><a onClick={onLogin}>Teacher portal <ArrowRight size={15} /></a></div><div className="public-feature-card"><span className="feature-icon feature-gold"><Users size={21} /></span><h3>Parent access</h3><p>Follow each child's term performance, attendance and published report cards from any device.</p><a onClick={onLogin}>Parent portal <ArrowRight size={15} /></a></div><div className="public-feature-card"><span className="feature-icon feature-lilac"><ClipboardList size={21} /></span><h3>Result checking</h3><p>Students and guardians can securely retrieve published results with student ID, PIN and class.</p><a onClick={onResults}>Open result portal <ArrowRight size={15} /></a></div></div></section>
     <section className="public-cta" id="features"><div><span className="eyebrow eyebrow-light">DESIGNED FOR EVERY SCREEN</span><h2>From the school office to a parent's phone.</h2><p>One consistent experience for administrators, teachers and families — with access shaped by each person's responsibilities.</p></div><button className="btn btn-white" onClick={onLogin}>Enter SchoolOS <ArrowRight size={16} /></button></section>
-    <footer className="public-footer"><a className="public-brand" href="#top"><span className="brand-mark"><GraduationCap size={20} /></span><span><strong>SchoolOS</strong><small>School management & learning</small></span></a><span>Secure, connected and ready to grow with your school.</span><span>© {new Date().getFullYear()} SchoolOS</span></footer>
+    <footer className="public-footer"><a className="public-brand" href="#top"><span className="brand-mark">{settings.logo_url ? <img src={settings.logo_url} alt={`${platformName} logo`} /> : <GraduationCap size={20} />}</span><span><strong>{platformName}</strong><small>{settings.tagline || 'School management & learning'}</small></span></a><span>{settings.footer_text || DEFAULT_PLATFORM_CONFIG.footer_text}</span><span>{settings.support_email ? `Support: ${settings.support_email}` : ''}{settings.support_phone ? ` · ${settings.support_phone}` : ''}</span><button className="public-footer-admin" onClick={onPlatformLogin}>Platform administration</button><span>© {new Date().getFullYear()} {platformName}</span></footer>
   </div>;
 }
 function PublicSchoolHome({ slug, onBack, onLogin, onResults }: { slug: string; onBack: () => void; onLogin: () => void; onResults: () => void }) {
@@ -250,10 +316,15 @@ function PublicSchoolHome({ slug, onBack, onLogin, onResults }: { slug: string; 
     published: true,
   });
   const [missing, setMissing] = useState(false);
+  const [mediaAssets, setMediaAssets] = useState<any[]>([]);
   useEffect(() => {
     if (!supabase) return;
-    supabase.from('school_public_sites').select('*').eq('slug', slug).eq('published', true).maybeSingle().then(({ data, error }) => {
-      if (error || !data) setMissing(true); else setSite(data);
+    supabase.from('school_public_sites').select('*').eq('slug', slug).eq('published', true).maybeSingle().then(async ({ data, error }) => {
+      if (error || !data) setMissing(true); else {
+        setSite(data);
+        const { data: media } = await supabase!.from('school_media_assets').select('id,title,category,public_url,section_id,sections(name)').eq('school_id', data.school_id).eq('is_published', true).in('category', ['feature', 'section', 'facility']).order('sort_order').order('created_at', { ascending: false });
+        setMediaAssets(media ?? []);
+      }
     });
   }, [slug]);
   if (missing) return <div className="auth-page"><div className="auth-card pending-card"><span className="pending-icon"><School size={28} /></span><h1>School website unavailable</h1><p>This school's public homepage has not been published or the web address is incorrect.</p><button className="btn btn-primary btn-full" onClick={onBack}>Return to SchoolOS</button></div></div>;
@@ -265,7 +336,7 @@ function PublicSchoolHome({ slug, onBack, onLogin, onResults }: { slug: string; 
   const staff = items(site.staff_highlights, []);
   const students = items(site.student_highlights, []);
   return <div className="school-public-page">
-    <header className="school-public-header"><button className="public-brand school-public-brand" onClick={onBack}><span className="brand-mark"><GraduationCap size={22} /></span><span><strong>{site.display_name}</strong><small>{site.motto || 'School website'}</small></span></button><nav><a href="#about">About</a><a href="#learning">Learning</a><a href="#facilities">Facilities</a><a href="#contact">Contact</a></nav><div className="public-actions"><button className="btn btn-quiet" onClick={onResults}>Check result</button><button className="btn btn-primary" onClick={onLogin}>Portal sign in <ArrowRight size={15} /></button></div><button className="mobile-public-login" onClick={onLogin}><Menu size={21} /></button></header>
+    <header className="school-public-header"><button className="public-brand school-public-brand" onClick={onBack}><span className="brand-mark">{site.logo_url ? <img src={site.logo_url} alt={`${site.display_name} logo`} /> : <GraduationCap size={22} />}</span><span><strong>{site.display_name}</strong><small>{site.motto || 'School website'}</small></span></button><nav><a href="#about">About</a><a href="#learning">Learning</a><a href="#facilities">Facilities</a><a href="#contact">Contact</a></nav><div className="public-actions"><button className="btn btn-quiet" onClick={onResults}>Check result</button><button className="btn btn-primary" onClick={onLogin}>Portal sign in <ArrowRight size={15} /></button></div><button className="mobile-public-login" onClick={onLogin}><Menu size={21} /></button></header>
     <section className="school-public-hero" style={site.hero_image_url ? { backgroundImage: `linear-gradient(90deg,rgba(15,38,28,.9),rgba(15,38,28,.45)),url(${site.hero_image_url})` } : undefined}>
       <div className="school-public-hero-copy"><span className="eyebrow eyebrow-light">WELCOME TO {String(site.display_name).toUpperCase()}</span><h1>{site.motto || 'A place to learn, belong and thrive.'}</h1><p>{site.description}</p><div className="hero-buttons"><button className="btn btn-white btn-large" onClick={onLogin}>School portal <ArrowRight size={16} /></button><a className="btn btn-glass btn-large" href="#admissions">Explore admissions</a></div>{site.admissions_open && <div className="admissions-open"><span /> Admissions are currently open</div>}</div>
       <div className="school-hero-card"><span className="school-hero-icon"><School size={24} /></span><small>OUR COMMITMENT</small><b>Every learner known. Every learner supported.</b><p>Building knowledge, confidence and character through purposeful education.</p><div className="school-mini-stats"><div><b>{stats.students ?? '—'}</b><small>Learners</small></div><div><b>{stats.staff ?? '—'}</b><small>Staff members</small></div><div><b>{stats.years ?? '—'}</b><small>Years of service</small></div></div></div>
@@ -273,15 +344,16 @@ function PublicSchoolHome({ slug, onBack, onLogin, onResults }: { slug: string; 
     <section className="school-about" id="about"><div><span className="eyebrow">OUR INSTITUTION</span><h2>Education built on strong foundations.</h2></div><p>{site.background || site.description}</p><div className="school-values"><span>OUR VALUES</span><b>{site.values_text || 'Integrity · Curiosity · Respect · Excellence'}</b></div></section>
     <section className="school-public-section" id="learning"><div className="school-public-section-head"><span className="eyebrow">LEARNING PATHWAYS</span><h2>Education for every stage.</h2><p>Learning opportunities designed to support each child's development and readiness for the next stage.</p></div><div className="school-info-grid">{services.map((item, i) => <div className="school-info-card" key={item}><span>{['01','02','03','04','05'][i % 5]}</span><h3>{item}</h3><p>Structured learning, caring guidance and a focus on each learner's progress.</p></div>)}</div><div className="school-subject-strip"><div><small>SUBJECT AREAS</small><b>Broad knowledge. Practical skills.</b></div><div className="subject-chip-list">{subjects.map((x) => <span key={x}>{x}</span>)}</div></div></section>
     <section className="school-public-section facilities-section" id="facilities"><div className="school-public-section-head"><span className="eyebrow">OUR ENVIRONMENT</span><h2>Spaces that support learning.</h2><p>Facilities and student support services that make the school day purposeful and engaging.</p></div><div className="facility-list">{facilities.map((x, i) => <div key={x}><span className="facility-icon">{i % 2 ? <BookOpen size={19} /> : <Building2 size={19} />}</span><b>{x}</b><CheckCircle2 size={17} /></div>)}</div></section>
+    {mediaAssets.length > 0 && <section className="school-media-gallery"><div className="school-public-section-head"><span className="eyebrow">SCHOOL LIFE & LEARNING SPACES</span><h2>A closer look at our community.</h2><p>Selected images from the school's facilities, programmes and academic sections.</p></div><div className="school-media-grid">{mediaAssets.map((asset) => <article className="school-media-card" key={asset.id}><img src={asset.public_url} alt={asset.title || 'School activity'} loading="lazy"/><div><b>{asset.title || 'School image'}</b><small>{asset.category === 'facility' ? 'School facility' : asset.category === 'section' ? `Academic section${asset.sections?.name ? ` · ${asset.sections.name}` : ''}` : asset.category === 'feature' ? 'School feature' : asset.category}</small></div></article>)}</div></section>}
     <section className="school-community-section"><div className="school-community-card"><span className="eyebrow eyebrow-light">OUR EDUCATORS</span><h2>Committed people. Meaningful teaching.</h2><p>Our staff focus on subject knowledge, student wellbeing, consistent feedback and professional growth.</p><ul>{staff.map((x) => <li key={x}><Check size={15} /> {x}</li>)}</ul></div><div className="school-community-card community-light"><span className="eyebrow">STUDENT LIFE</span><h2>Confident learners, active citizens.</h2><p>Students are encouraged to explore their interests, collaborate and contribute to their community.</p><ul>{students.map((x) => <li key={x}><Check size={15} /> {x}</li>)}</ul></div></section>
     <section className="school-admissions" id="admissions"><div><span className="eyebrow eyebrow-light">ADMISSIONS</span><h2>{site.admissions_open ? 'Start your child’s next chapter.' : 'Plan your next school visit.'}</h2><p>{site.admission_message || 'Contact the school for admissions information, entry requirements and available places.'}</p></div><div className="admission-status"><span className={site.admissions_open ? 'admission-dot' : 'admission-dot closed'} />{site.admissions_open ? 'Applications open' : 'Admissions information'}</div></section>
-    <footer className="school-public-footer" id="contact"><div><div className="public-brand"><span className="brand-mark"><GraduationCap size={20} /></span><span><strong>{site.display_name}</strong><small>{site.motto}</small></span></div><p>{site.description}</p></div><div><b>Contact information</b><span><MapPin size={14} /> {site.address || 'School address'}</span><span><Mail size={14} /> {site.public_email || 'Email not provided'}</span><span><Phone size={14} /> {site.public_phone || 'Phone not provided'}</span></div><div><b>Quick links</b><button onClick={onLogin}>Staff & parent portals <ArrowRight size={14} /></button><button onClick={onResults}>Student result portal <ArrowRight size={14} /></button><button onClick={onBack}>SchoolOS platform <ArrowRight size={14} /></button></div><small className="school-copyright">© {new Date().getFullYear()} {site.display_name}. All rights reserved.</small></footer>
+    <footer className="school-public-footer" id="contact"><div><div className="public-brand"><span className="brand-mark">{site.logo_url ? <img src={site.logo_url} alt={`${site.display_name} logo`} /> : <GraduationCap size={20} />}</span><span><strong>{site.display_name}</strong><small>{site.motto}</small></span></div><p>{site.description}</p></div><div><b>Contact information</b><span><MapPin size={14} /> {site.address || 'School address'}</span><span><Mail size={14} /> {site.public_email || 'Email not provided'}</span><span><Phone size={14} /> {site.public_phone || 'Phone not provided'}</span></div><div><b>Quick links</b><button onClick={onLogin}>Staff & parent portals <ArrowRight size={14} /></button><button onClick={onResults}>Student result portal <ArrowRight size={14} /></button><button onClick={onBack}>SchoolOS platform <ArrowRight size={14} /></button></div><small className="school-copyright">© {new Date().getFullYear()} {site.display_name}. All rights reserved.</small></footer>
   </div>;
 }
 
 function SmartphoneIcon() { return <span className="inline-smartphone">▯</span>; }
 
-function LoginPage({ onBack, onSuccess, onNotice }: { onBack: () => void; onSuccess: (id: string) => void; onNotice: (kind: Notice['kind'], text: string) => void }) {
+function LoginPage({ platformName, logoUrl, primaryColor, accentColor, adminOnly, onBack, onSuccess, onNotice }: { platformName: string; logoUrl?: string; primaryColor?: string; accentColor?: string; adminOnly?: boolean; onBack: () => void; onSuccess: (id: string) => void; onNotice: (kind: Notice['kind'], text: string) => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -292,7 +364,10 @@ function LoginPage({ onBack, onSuccess, onNotice }: { onBack: () => void; onSucc
     const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     setBusy(false);
     if (error) onNotice('error', error.message);
-    else if (data.user) onSuccess(data.user.id);
+    else if (data.user) {
+      if (adminOnly && !(await isPlatformAdmin(data.user.id))) { await supabase.auth.signOut(); onNotice('error', 'This account is not authorised for Platform Super Admin access.'); }
+      else onSuccess(data.user.id);
+    }
   };
   const sendReset = async () => {
     if (!supabase) { onNotice('info', 'Password recovery becomes available after connecting Supabase.'); return; }
@@ -302,7 +377,7 @@ function LoginPage({ onBack, onSuccess, onNotice }: { onBack: () => void; onSucc
     setBusy(false);
     if (error) onNotice('error', error.message); else onNotice('success', 'Password recovery instructions have been sent, if the account exists.');
   };
-  return <div className="auth-page"><button className="back-link" onClick={onBack}><ArrowLeft size={17} /> Back to homepage</button><div className="auth-card"><div className="auth-logo"><span className="brand-mark"><GraduationCap size={25} /></span></div><span className="eyebrow">WELCOME BACK</span><h1>Sign in to your portal</h1><p>Use the account details provided by your school administrator.</p>{!isSupabaseConfigured && <div className="setup-alert"><AlertCircle size={17} /><span>Backend not connected yet. The demo workspace is available from the homepage.</span></div>}<form onSubmit={submit}><label>Email address</label><div className="input-with-icon"><Mail size={17} /><input type="email" autoComplete="username" required placeholder="you@school.edu" value={email} onChange={(e) => setEmail(e.target.value)} /></div><label>Password</label><div className="input-with-icon"><LockKeyhole size={17} /><input type="password" autoComplete="current-password" required placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} /></div><button className="btn btn-primary btn-full" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in securely'} <ArrowRight size={16} /></button></form><button className="text-btn auth-reset" onClick={() => void sendReset()} disabled={busy}>Forgot password?</button><div className="auth-foot"><ShieldCheck size={15} /> Access is protected by your school's assigned role.</div></div><span className="auth-copyright">© {new Date().getFullYear()} SchoolOS</span></div>;
+  return <div className="auth-page" style={{ ['--green' as any]: primaryColor || '#173b32', ['--green-2' as any]: primaryColor || '#245848', ['--gold' as any]: accentColor || '#a8792f' }}><button className="back-link" onClick={onBack}><ArrowLeft size={17} /> Back to homepage</button><div className="auth-card"><div className="auth-logo"><span className="brand-mark">{logoUrl ? <img src={logoUrl} alt="Platform logo" /> : <GraduationCap size={25} />}</span></div><span className="eyebrow">{adminOnly ? 'PLATFORM ADMINISTRATION' : 'WELCOME BACK'}</span><h1>{adminOnly ? 'Platform administrator sign in' : 'Sign in to your portal'}</h1><p>{adminOnly ? `Authorised administrators only · ${platformName}` : 'Use the account details provided by your school administrator.'}</p>{!isSupabaseConfigured && <div className="setup-alert"><AlertCircle size={17} /><span>Backend not connected yet. The demo workspace is available from the homepage.</span></div>}<form onSubmit={submit}><label>Email address</label><div className="input-with-icon"><Mail size={17} /><input type="email" autoComplete="username" required placeholder="you@school.edu" value={email} onChange={(e) => setEmail(e.target.value)} /></div><label>Password</label><div className="input-with-icon"><LockKeyhole size={17} /><input type="password" autoComplete="current-password" required placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} /></div><button className="btn btn-primary btn-full" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in securely'} <ArrowRight size={16} /></button></form><button className="text-btn auth-reset" onClick={() => void sendReset()} disabled={busy}>Forgot password?</button><div className="auth-foot"><ShieldCheck size={15} /> Access is protected by your school's assigned role.</div></div><span className="auth-copyright">© {new Date().getFullYear()} {platformName}</span></div>;
 }
 
 function PasswordSetupPage({ onNotice, onComplete }: { onNotice: (kind: Notice['kind'], text: string) => void; onComplete: () => void }) {
@@ -351,7 +426,7 @@ function Panel({ title, subtitle, action, children, className = '' }: { title: s
 function EmptyState({ title, detail }: { title: string; detail: string }) { return <div className="empty-state"><span><ClipboardList size={21} /></span><b>{title}</b><p>{detail}</p></div>; }
 function FormField({ label, children }: { label: string; children: React.ReactNode }) { return <label className="form-field"><span>{label}</span>{children}</label>; }
 
-function PlatformAdminPage({ demo, onNotice }: { demo: boolean; onNotice: (kind: Notice['kind'], text: string) => void }) {
+function PlatformAdminPage({ page, demo, onNotice }: { page: string; demo: boolean; onNotice: (kind: Notice['kind'], text: string) => void }) {
   const [schools, setSchools] = useState<SchoolType[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ name: '', slug: '', owner_name: '', owner_email: '' });
@@ -362,7 +437,8 @@ function PlatformAdminPage({ demo, onNotice }: { demo: boolean; onNotice: (kind:
     const { data, error } = await supabase.from('schools').select('id,name,slug,status,created_at').order('created_at', { ascending: false });
     if (error) onNotice('error', error.message); else setSchools(data ?? []);
   }, [demo, onNotice]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (page !== 'settings') void load(); }, [load, page]);
+  if (page === 'settings') return <PlatformSettingsPage demo={demo} onNotice={onNotice} />;
   const changeSchoolStatus = async (school: SchoolType) => {
     const nextStatus = school.status === 'active' ? 'suspended' : 'active';
     if (demo || !supabase) { onNotice('info', 'Demo preview: school status changes are not saved.'); return; }
@@ -388,6 +464,156 @@ function PlatformAdminPage({ demo, onNotice }: { demo: boolean; onNotice: (kind:
       {!schools.length && <EmptyState title="No schools registered" detail="Register the first school to start building its workspace." />}
     </Panel>
     {showForm && <Modal title="Register a new school" subtitle="A school workspace and its first administrator will be created." onClose={() => setShowForm(false)}><form className="stack-form" onSubmit={createSchool}><FormField label="Official school name"><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value, slug: form.slug || slugify(e.target.value) })} placeholder="e.g. Greenfield Academy" /></FormField><FormField label="School web address / slug"><input required pattern="[a-z0-9-]+" value={form.slug} onChange={(e) => setForm({ ...form, slug: slugify(e.target.value) })} placeholder="greenfield-academy" /></FormField><div className="form-divider">FIRST SCHOOL ADMINISTRATOR</div><FormField label="Administrator's full name"><input required value={form.owner_name} onChange={(e) => setForm({ ...form, owner_name: e.target.value })} placeholder="Full name" /></FormField><FormField label="Administrator's email"><input required type="email" value={form.owner_email} onChange={(e) => setForm({ ...form, owner_email: e.target.value })} placeholder="admin@school.edu" /></FormField><div className="modal-actions"><button type="button" className="btn btn-outline" onClick={() => setShowForm(false)}>Cancel</button><button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Creating…' : 'Create school'} <ArrowRight size={15} /></button></div></form></Modal>}
+  </>;
+}
+
+
+function PlatformSettingsPage({ demo, onNotice }: { demo: boolean; onNotice: (kind: Notice['kind'], text: string) => void }) {
+  const [form, setForm] = useState<any>(DEFAULT_PLATFORM_CONFIG);
+  const [loading, setLoading] = useState(!demo);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  useEffect(() => {
+    if (demo || !supabase) { setForm({ ...DEFAULT_PLATFORM_CONFIG }); setLoading(false); return; }
+    supabase.from('platform_settings').select('*').eq('id', true).maybeSingle().then(({ data, error }) => {
+      if (error) onNotice('error', error.message);
+      if (data) setForm({ ...DEFAULT_PLATFORM_CONFIG, ...data });
+      setLoading(false);
+    });
+  }, [demo, onNotice]);
+  const update = (key: string, value: any) => setForm((current: any) => ({ ...current, [key]: value }));
+  const uploadLogo = async (file?: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { onNotice('error', 'Choose a valid image file.'); return; }
+    if (file.size > 3 * 1024 * 1024) { onNotice('error', 'Platform logo must be 3 MB or smaller.'); return; }
+    if (demo || !supabase) { onNotice('info', 'Logo upload is available after connecting Supabase Storage.'); return; }
+    setUploading(true);
+    const ext = file.name.split('.').pop()?.toLowerCase() || 'png';
+    const path = `branding/platform-logo-${Date.now()}.${ext}`;
+    const { error } = await supabase.storage.from('platform-branding').upload(path, file, { upsert: true, contentType: file.type });
+    if (error) onNotice('error', error.message);
+    else { const { data } = supabase.storage.from('platform-branding').getPublicUrl(path); update('logo_url', data.publicUrl); onNotice('success', 'Platform logo uploaded. Save settings to publish it.'); }
+    setUploading(false);
+  };
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (demo || !supabase) { onNotice('info', 'Demo preview: platform settings are not persisted.'); return; }
+    setSaving(true);
+    const payload = { ...form, id: true, updated_at: new Date().toISOString() };
+    const { error } = await supabase.from('platform_settings').upsert(payload, { onConflict: 'id' });
+    setSaving(false);
+    if (error) onNotice('error', error.message); else { window.dispatchEvent(new CustomEvent('schoolos-platform-settings-updated', { detail: payload })); onNotice('success', 'Platform settings saved and applied across the platform.'); }
+  };
+  if (loading) return <div className="boot-screen"><p>Loading platform settings…</p></div>;
+  return <>
+    <PageHeading eyebrow="PLATFORM CONFIGURATION" title="Platform settings" description="Control the platform identity, public homepage, support details and visual theme." />
+    <form className="platform-settings-layout" onSubmit={save}>
+      <Panel title="Platform identity" subtitle="These details appear across the public site, sign-in pages and dashboards.">
+        <div className="settings-brand-preview"><span className="brand-mark">{form.logo_url ? <img src={form.logo_url} alt="Platform logo preview" /> : <GraduationCap size={25} />}</span><div><b>{form.platform_name || 'Your platform name'}</b><small>{form.tagline}</small></div></div>
+        <div className="form-grid"><FormField label="Platform name"><input required maxLength={80} value={form.platform_name} onChange={(e) => update('platform_name', e.target.value)} /></FormField><FormField label="Short tagline"><input maxLength={120} value={form.tagline} onChange={(e) => update('tagline', e.target.value)} /></FormField><FormField label="Support email"><input type="email" value={form.support_email} onChange={(e) => update('support_email', e.target.value)} /></FormField><FormField label="Support phone"><input value={form.support_phone} onChange={(e) => update('support_phone', e.target.value)} /></FormField></div>
+        <div className="upload-inline"><FormField label="Upload platform logo (PNG, JPG, WebP; max 3 MB)"><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" disabled={uploading} onChange={(e) => { void uploadLogo(e.target.files?.[0]); e.currentTarget.value = ''; }} /></FormField><FormField label="Or logo image URL"><input type="url" placeholder="https://…" value={form.logo_url || ''} onChange={(e) => update('logo_url', e.target.value)} /></FormField></div>
+      </Panel>
+      <Panel title="Visual theme" subtitle="Set the primary and accent colours used by the public platform interface.">
+        <div className="form-grid"><FormField label="Primary colour"><div className="colour-field"><input type="color" value={form.primary_color || '#173b32'} onChange={(e) => update('primary_color', e.target.value)} /><input value={form.primary_color || ''} onChange={(e) => update('primary_color', e.target.value)} pattern="^#[0-9A-Fa-f]{6}$" /></div></FormField><FormField label="Accent colour"><div className="colour-field"><input type="color" value={form.accent_color || '#a8792f'} onChange={(e) => update('accent_color', e.target.value)} /><input value={form.accent_color || ''} onChange={(e) => update('accent_color', e.target.value)} pattern="^#[0-9A-Fa-f]{6}$" /></div></FormField><FormField label="Favicon URL"><input type="url" value={form.favicon_url || ''} onChange={(e) => update('favicon_url', e.target.value)} placeholder="https://…" /></FormField></div>
+      </Panel>
+      <Panel title="Public homepage content" subtitle="Edit the main platform landing page without changing application source code.">
+        <div className="form-grid"><FormField label="Hero eyebrow"><input maxLength={100} value={form.home_eyebrow || ''} onChange={(e) => update('home_eyebrow', e.target.value)} /></FormField><FormField label="Hero title"><input maxLength={120} value={form.home_title || ''} onChange={(e) => update('home_title', e.target.value)} /></FormField><FormField label="Highlighted title"><input maxLength={120} value={form.home_highlight || ''} onChange={(e) => update('home_highlight', e.target.value)} /></FormField></div>
+        <FormField label="Homepage description"><textarea rows={3} value={form.description || ''} onChange={(e) => update('description', e.target.value)} /></FormField><FormField label="Public announcement (optional)"><input maxLength={200} value={form.announcement_text || ''} onChange={(e) => update('announcement_text', e.target.value)} placeholder="e.g. New school registration is open" /></FormField><FormField label="Footer message"><input maxLength={180} value={form.footer_text || ''} onChange={(e) => update('footer_text', e.target.value)} /></FormField>
+      </Panel>
+      <Panel title="Platform operations" subtitle="Public, non-secret controls for the platform owner.">
+        <label className="settings-toggle"><span><b>Maintenance notice</b><small>Display a maintenance notice on the public homepage. This flag does not itself block authenticated API access.</small></span><input type="checkbox" checked={Boolean(form.maintenance_mode)} onChange={(e) => update('maintenance_mode', e.target.checked)} /></label>
+      </Panel>
+      <div className="settings-save-row"><span>Changes are stored in the platform settings table and can be changed without redeploying.</span><button className="btn btn-primary" type="submit" disabled={saving || uploading}><Save size={16} /> {saving ? 'Saving…' : 'Save platform settings'}</button></div>
+    </form>
+  </>;
+}
+
+function SchoolMediaPage({ schoolId, demo, onNotice }: { schoolId: string; demo: boolean; onNotice: (kind: Notice['kind'], text: string) => void }) {
+  const [category, setCategory] = useState('feature');
+  const [sectionId, setSectionId] = useState('');
+  const [title, setTitle] = useState('');
+  const [altText, setAltText] = useState('');
+  const [publish, setPublish] = useState(true);
+  const [sections, setSections] = useState<Array<{ id: string; name: string }>>([]);
+  const [assets, setAssets] = useState<any[]>([]);
+  const [loading, setLoading] = useState(!demo);
+  const [uploading, setUploading] = useState(false);
+  const refresh = async () => {
+    if (demo || !supabase) { setSections([{ id: 'demo-nursery', name: 'Nursery' }, { id: 'demo-primary', name: 'Primary' }, { id: 'demo-basic', name: 'Junior Secondary' }, { id: 'demo-upper', name: 'Senior Secondary' }]); setAssets([]); setLoading(false); return; }
+    const [sec, media] = await Promise.all([
+      supabase.from('sections').select('id,name').eq('school_id', schoolId).eq('is_active', true).order('sort_order'),
+      supabase.from('school_media_assets').select('id,title,category,section_id,public_url,alt_text,is_published,created_at,storage_path,sections(name)').eq('school_id', schoolId).order('created_at', { ascending: false }),
+    ]);
+    if (sec.error) onNotice('error', sec.error.message); else setSections(sec.data ?? []);
+    if (media.error) onNotice('error', media.error.message); else setAssets(media.data ?? []);
+    setLoading(false);
+  };
+  useEffect(() => { void refresh(); }, [schoolId, demo]);
+  const upload = async (files: FileList | null) => {
+    if (!files?.length) return;
+    if (['logo', 'hero'].includes(category) && files.length > 1) { onNotice('info', 'Upload one logo or hero image at a time.'); return; }
+    if (demo || !supabase) { onNotice('info', 'Connect Supabase and run the Release 1.1 migration to enable image uploads.'); return; }
+    setUploading(true);
+    let uploaded = 0;
+    for (const file of Array.from(files)) {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { onNotice('error', `${file.name}: use JPG, PNG or WebP.`); continue; }
+      if (file.size > 8 * 1024 * 1024) { onNotice('error', `${file.name}: maximum image size is 8 MB.`); continue; }
+      const safeName = file.name.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(-90);
+      const path = `${schoolId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName}`;
+      const { error: storeError } = await supabase.storage.from('school-media').upload(path, file, { upsert: false, contentType: file.type });
+      if (storeError) { onNotice('error', `${file.name}: ${storeError.message}`); continue; }
+      const { data: publicData } = supabase.storage.from('school-media').getPublicUrl(path);
+      const row = { school_id: schoolId, category, section_id: category === 'section' && sectionId ? sectionId : null, title: title.trim() || file.name.replace(/\.[^.]+$/, ''), alt_text: altText.trim() || title.trim() || file.name, storage_path: path, public_url: publicData.publicUrl, is_published: publish };
+      const { data, error: rowError } = await supabase.from('school_media_assets').insert(row).select('id').single();
+      if (rowError) { await supabase.storage.from('school-media').remove([path]); onNotice('error', `${file.name}: ${rowError.message}`); continue; }
+      if ((category === 'logo' || category === 'hero') && publish) {
+        const field = category === 'logo' ? 'logo_url' : 'hero_image_url';
+        const { error: siteError } = await supabase.from('school_public_sites').update({ [field]: publicData.publicUrl, updated_at: new Date().toISOString() }).eq('school_id', schoolId);
+        if (siteError) onNotice('error', `Image uploaded, but the school homepage field could not be updated: ${siteError.message}`);
+      }
+      uploaded += 1;
+    }
+    setUploading(false);
+    if (uploaded) { onNotice('success', `${uploaded} image${uploaded === 1 ? '' : 's'} uploaded successfully.`); setTitle(''); setAltText(''); await refresh(); }
+  };
+  const changeVisibility = async (asset: any) => {
+    if (!supabase || demo) return;
+    const nextPublished = !asset.is_published;
+    const { error } = await supabase.from('school_media_assets').update({ is_published: nextPublished }).eq('id', asset.id).eq('school_id', schoolId);
+    if (error) onNotice('error', error.message); else {
+      if (asset.category === 'logo' || asset.category === 'hero') { const field = asset.category === 'logo' ? 'logo_url' : 'hero_image_url'; await supabase.from('school_public_sites').update({ [field]: nextPublished ? asset.public_url : null, updated_at: new Date().toISOString() }).eq('school_id', schoolId); }
+      onNotice('success', nextPublished ? 'Image published.' : 'Image moved to draft.'); void refresh();
+    }
+  };
+  const removeAsset = async (asset: any) => {
+    if (!supabase || demo) return;
+    if (!window.confirm(`Delete “${asset.title}”? This will remove the image file.`)) return;
+    if (asset.category === 'logo' || asset.category === 'hero') {
+      const { data: site } = await supabase.from('school_public_sites').select('logo_url,hero_image_url').eq('school_id', schoolId).maybeSingle();
+      const field = asset.category === 'logo' ? 'logo_url' : 'hero_image_url';
+      if (site && site[field] === asset.public_url) await supabase.from('school_public_sites').update({ [field]: null, updated_at: new Date().toISOString() }).eq('school_id', schoolId);
+    }
+    const { error: storageError } = await supabase.storage.from('school-media').remove([asset.storage_path]);
+    if (storageError) { onNotice('error', storageError.message); return; }
+    const { error } = await supabase.from('school_media_assets').delete().eq('id', asset.id).eq('school_id', schoolId);
+    if (error) onNotice('error', error.message); else { onNotice('success', 'Image deleted.'); void refresh(); }
+  };
+  return <>
+    <PageHeading eyebrow="SCHOOL WEBSITE MANAGEMENT" title="Website & media library" description="Upload the school logo, homepage features, section images and facility photographs. Section assignment is optional." />
+    <div className="media-manager-grid">
+      <Panel title="Upload school images" subtitle="Only upload public institutional images. Do not upload private student records here.">
+        <div className="media-upload-form"><FormField label="Image category"><select value={category} onChange={(e) => setCategory(e.target.value)}><option value="logo">School logo</option><option value="hero">Homepage hero / banner</option><option value="feature">Homepage feature image</option><option value="section">Academic section image</option><option value="facility">Facilities gallery</option></select></FormField>
+          {category === 'section' && <FormField label="Academic section (optional)"><select value={sectionId} onChange={(e) => setSectionId(e.target.value)}><option value="">No section association</option>{sections.map((section) => <option key={section.id} value={section.id}>{section.name}</option>)}</select></FormField>}
+          <FormField label="Image title"><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Our science laboratory" /></FormField><FormField label="Alt text / image description"><input value={altText} onChange={(e) => setAltText(e.target.value)} placeholder="Describe the image for accessibility" /></FormField>
+          <label className="settings-toggle"><span><b>Publish immediately</b><small>Published images appear in the public school website gallery.</small></span><input type="checkbox" checked={publish} onChange={(e) => setPublish(e.target.checked)} /></label>
+          <label className="file-drop-zone"><UploadCloud size={25}/><b>{uploading ? 'Uploading images…' : 'Choose image files'}</b><small>JPG, PNG or WebP · up to 8 MB each · multiple files supported</small><input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={uploading} onChange={(e) => { void upload(e.target.files); e.currentTarget.value = ''; }} /></label>
+        </div>
+      </Panel>
+      <Panel title="Media library" subtitle={`${assets.length} saved image${assets.length === 1 ? '' : 's'}`} action={<button className="btn btn-small btn-outline" onClick={() => void refresh()}><RefreshCw size={14}/> Refresh</button>}>
+        {loading ? <div className="empty-state">Loading media library…</div> : assets.length ? <div className="media-asset-grid">{assets.map((asset) => <article className="media-asset-card" key={asset.id}><img src={asset.public_url} alt={asset.alt_text || asset.title} loading="lazy"/><div className="media-asset-copy"><b>{asset.title}</b><small>{asset.category} {asset.sections?.name ? `· ${asset.sections.name}` : ''}</small><span className={`media-status ${asset.is_published ? 'published' : ''}`}>{asset.is_published ? 'Published' : 'Draft'}</span><div><button className="btn btn-small btn-outline" onClick={() => void changeVisibility(asset)}>{asset.is_published ? 'Unpublish' : 'Publish'}</button><button className="icon-btn" aria-label="Delete image" onClick={() => void removeAsset(asset)}><Trash2 size={15}/></button></div></div></article>)}</div> : <EmptyState title="No images uploaded yet" detail="Upload your school's logo, homepage images or section photographs to populate the media library." />}
+      </Panel>
+    </div>
+    <div className="info-callout"><ShieldCheck size={19}/><div><b>Privacy and storage boundary</b><p>The school-media bucket is publicly readable at the file-URL level. Marking an image as Draft hides it from the website gallery, but does not make its storage URL private. Upload only approved public institutional images; do not upload identifiable child photographs without the necessary approvals or any confidential student records.</p></div></div>
   </>;
 }
 
@@ -614,6 +840,8 @@ function SchoolAdminPage({ page, schoolId, userId, demo, onNotice }: { page: str
       <p className="form-help">PINs are stored as password hashes. Staff cannot retrieve an existing PIN; they can only set a new one.</p>
     </Panel>
   </>;
+
+  if (page === 'website-media') return <SchoolMediaPage schoolId={schoolId} demo={demo} onNotice={onNotice} />;
 
   if (page === 'school-profile') return <>
     <PageHeading eyebrow="INSTITUTIONAL IDENTITY" title="School profile" description="Maintain the public-facing details that appear on the school's homepage and reports." />

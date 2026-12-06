@@ -12,9 +12,13 @@
 - Result publication controls, parent report cards, secure public result lookup and print styles.
 - Editable school microsite, responsive UI and invitation password setup/recovery.
 
-## Release 1.1 — Pilot hardening (recommended before a school-wide launch)
+## Release 1.1 — Platform control, branding and pilot hardening (included in this package)
 
-- Execute the migration and Edge Functions in a dedicated Supabase project; fix any project-specific issues.
+- Public platform homepage and dedicated sign-in routes for school users and Platform Super Admin.
+- Platform-wide editable identity, colours, logo, favicon URL, homepage copy, announcement, support contacts and maintenance notice.
+- School Central Admin media library for public school branding, homepage, feature, section and facility images, including optional section association.
+- Cloudflare Pages SPA routing and free `pages.dev` Git-deployment setup guide.
+- Remaining release gates: execute the migration and Edge Functions in a dedicated Supabase project; fix any project-specific issues.
 - Perform role/tenant penetration tests and automated tests for every privileged database routine.
 - Add end-to-end browser tests for school creation, invitation, onboarding, class allocation, attendance, scores, publication and PIN lookup.
 - Add managed private storage for school logos, student photos (with consent controls), lesson materials and report attachments.

@@ -5,13 +5,15 @@ This checklist is required before using SchoolOS with real student information.
 ## Infrastructure and deployment
 
 - [ ] Create a dedicated Supabase project for this SchoolOS installation.
-- [ ] Apply the initial migration to an empty project and verify all tables, functions, indexes, grants and RLS policies.
+- [ ] Apply `20261205_initial_schema.sql` and then `20261206_release_1_1_branding_media.sql` to an empty project; verify tables, functions, indexes, grants and RLS policies.
 - [ ] Bootstrap at least two trusted Platform Super Admins through controlled owner access; protect accounts with MFA.
 - [ ] Deploy `create-school`, `invite-member` and `lookup-student-results` Edge Functions.
 - [ ] Set `APP_ALLOWED_ORIGINS` to the exact production origins and set `APP_INVITE_REDIRECT_URL`.
 - [ ] Configure Supabase Auth Site URL, Redirect URLs, invite email template, password recovery template and SMTP provider.
 - [ ] Set frontend environment variables and confirm no service-role secret is present in built JavaScript, source maps or hosting variables exposed to the client.
-- [ ] Configure SPA fallback for `/s/<slug>` and HTTPS/custom domain.
+- [ ] Configure SPA fallback for `/s/<slug>`, `/login`, `/platform/login` and `/results`; verify direct refresh on the deployed Cloudflare Pages hostname.
+- [ ] Test platform settings writes, dynamic logo/theme/favicon and homepage announcements.
+- [ ] Test school media storage policies with two test schools, including section-scoped uploads, publish/unpublish, deletion and draft URL access.
 - [ ] Confirm the selected hosting and database plans permit the intended institutional/commercial use.
 
 ## Tenant and role isolation
@@ -67,5 +69,5 @@ This checklist is required before using SchoolOS with real student information.
 - Full end-to-end and load testing have not yet been run.
 - The migration has not yet been executed against a live Supabase database.
 - Full private document/image upload workflows, advanced admissions workflow, finance/fees, timetable, SMS/WhatsApp notifications, offline PWA support and advanced exports are not part of this first release.
-- Public microsite image fields currently accept URLs; a managed school media library is a later addition.
+- Release 1.1 includes a managed public school media library. Private document upload/storage and student image consent-management workflows remain future work.
 - Legal and school-policy review is required before real child/student data is loaded.
